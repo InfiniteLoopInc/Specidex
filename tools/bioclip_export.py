@@ -187,11 +187,15 @@ def main():
 
     per_style = [prompts(sid, sp[sid]) for sid in ids]
     none = encode(NONE_PROMPTS)
+    # App builds only need one style; the accuracy test sets BIOCLIP_VARIANTS=1 to compare them all.
+    all_styles = bool(os.environ.get("BIOCLIP_VARIANTS")) or TEXT_STYLE == "ensemble"
     styles = {}
     for style in ("mixed", "taxonomic", "scientific", "common"):
-        styles[style] = encode([p[style] for p in per_style])
-    ens = sum(styles.values())
-    styles["ensemble"] = ens / np.linalg.norm(ens, axis=1, keepdims=True)
+        if all_styles or style == TEXT_STYLE:
+            styles[style] = encode([p[style] for p in per_style])
+    if all_styles:
+        ens = sum(styles.values())
+        styles["ensemble"] = ens / np.linalg.norm(ens, axis=1, keepdims=True)
     variants = WORK / "text_variants"
     variants.mkdir(parents=True, exist_ok=True)
     for style, m in styles.items():

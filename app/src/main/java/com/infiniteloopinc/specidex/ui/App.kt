@@ -717,6 +717,24 @@ private fun CardScreen(
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 sp.occ?.let { InfoLine("Records worldwide", "%,d".format(it)) }
 
+                engine.db.funFact(sp)?.let { (fact, wholeFamily) ->
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            if (wholeFamily) "💡  Fun fact about the ${sp.family} family" else "💡  Fun fact",
+                            fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(fact, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
+                    }
+                }
+
                 Spacer(Modifier.height(10.dp))
                 Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
 

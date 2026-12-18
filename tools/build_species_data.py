@@ -26,6 +26,7 @@ MODELS_DIR = ROOT / "app" / "src" / "main" / "assets" / "models"
 OUT = ROOT / "app" / "src" / "main" / "assets" / "species.json"
 CACHE = Path(__file__).resolve().parent / ".cache" / "http.json"
 TSV = Path(__file__).resolve().parent / "imagenet_animals.tsv"
+FACTS = Path(__file__).resolve().parent / "fun_facts.tsv"
 UA = "Specidex-build/1.0 (https://github.com/InfiniteLoopInc/specidex)"
 
 MODEL_GROUP = {"birds": "bird", "insects": "insect", "plants": "plant"}
@@ -432,11 +433,24 @@ def main():
             species[name]["inat"] = count
     assign_rarity(species)
 
+    # Hand-picked fun facts: per species, or for a whole family ("family:Tipulidae").
+    family_facts = {}
+    for line in FACTS.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, fact = line.split("\t", 1)
+        if key.startswith("family:"):
+            family_facts[key[7:]] = fact.strip()
+        elif key in species:
+            species[key]["fact"] = fact.strip()
+        else:
+            print(f"  fun fact for unknown species: {key}")
+
     models_out = {}
     for model, lst in refs.items():
         models_out[model] = [None if r is None else (r[0] if r[1] is None else [r[0], r[1]]) for r in lst]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"version": 1, "models": models_out, "species": species},
+    OUT.write_text(json.dumps({"version": 1, "models": models_out, "species": species, "familyFacts": family_facts},
                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     counts = [0] * 5

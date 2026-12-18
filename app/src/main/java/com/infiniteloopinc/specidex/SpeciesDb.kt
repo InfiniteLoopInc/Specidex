@@ -17,6 +17,7 @@ data class Species(
     val iucn: String?,
     val rarity: Rarity,
     val summary: String,
+    val fact: String? = null,
 )
 
 data class LabelRef(val speciesId: String, val variant: String?)
@@ -25,7 +26,12 @@ data class LabelRef(val speciesId: String, val variant: String?)
 class SpeciesDb(
     val models: Map<String, List<LabelRef?>>,
     val species: Map<String, Species>,
+    private val familyFacts: Map<String, String> = emptyMap(),
 ) {
+    /** The species' own fun fact, or one shared by its whole family (second value true). */
+    fun funFact(sp: Species): Pair<String, Boolean>? =
+        sp.fact?.let { it to false } ?: sp.family?.let { f -> familyFacts[f]?.let { it to true } }
+
     operator fun get(id: String): Species? = species[id] ?: if (id.startsWith("taxon:")) parseTaxon(id) else null
 
     /** A catch for a whole family/order/class when the exact species is unclear. */
@@ -88,6 +94,7 @@ class SpeciesDb(
                     iucn = o.str("iucn"),
                     rarity = Rarity.fromTier(o.optInt("rarity", 1)),
                     summary = o.str("summary") ?: "",
+                    fact = o.str("fact"),
                 )
             }
 
@@ -106,7 +113,9 @@ class SpeciesDb(
                 }
                 models[name] = list
             }
-            return SpeciesDb(models, species)
+            val familyFacts = HashMap<String, String>()
+            root.optJSONObject("familyFacts")?.let { ff -> for (k in ff.keys()) familyFacts[k] = ff.getString(k) }
+            return SpeciesDb(models, species, familyFacts)
         }
     }
 }

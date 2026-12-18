@@ -69,6 +69,8 @@ jobs:
           restore-keys: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-
 
       - name: Export BioCLIP
+        env:
+          BIOCLIP_VARIANTS: "1"
         run: python tools/bioclip_export.py
 
       - name: Save BioCLIP export

@@ -42,3 +42,56 @@ fun groupEmoji(group: String): String = when (group) {
     "fungus" -> "🍄"
     else -> "✨"
 }
+
+private val BUTTERFLY_FAMILIES = setOf(
+    "Papilionidae", "Pieridae", "Nymphalidae", "Lycaenidae", "Riodinidae", "Hesperiidae", "Hedylidae",
+)
+
+/** Plain-English kind of organism, e.g. "Moth" for Spodoptera, so names like "armyworm" make sense. */
+fun kindOf(sp: Species): String? = when (sp.order) {
+    "Lepidoptera" -> if (sp.family in BUTTERFLY_FAMILIES) "Butterfly" else "Moth"
+    "Coleoptera" -> "Beetle"
+    "Odonata" -> if (sp.family in setOf("Coenagrionidae", "Calopterygidae", "Lestidae", "Platycnemididae")) "Damselfly" else "Dragonfly"
+    "Hymenoptera" -> when (sp.family) {
+        "Formicidae" -> "Ant"
+        "Apidae", "Megachilidae", "Halictidae", "Andrenidae", "Colletidae" -> "Bee"
+        else -> "Wasp, bee or sawfly"
+    }
+    "Hemiptera" -> when (sp.family) {
+        "Cicadidae" -> "Cicada"
+        "Aphididae" -> "Aphid"
+        else -> "True bug"
+    }
+    "Diptera" -> "Fly"
+    "Orthoptera" -> "Grasshopper or cricket"
+    "Mantodea" -> "Mantis"
+    "Phasmida", "Phasmatodea" -> "Stick insect"
+    "Neuroptera" -> "Lacewing"
+    "Blattodea" -> "Cockroach or termite"
+    "Araneae" -> "Spider"
+    else -> when (sp.group) {
+        "bird" -> "Bird"
+        "mammal" -> "Mammal"
+        "reptile" -> "Reptile"
+        "amphibian" -> "Amphibian"
+        "fish" -> "Fish"
+        "plant" -> when (sp.cls) {
+            "Pinopsida" -> "Conifer"
+            "Polypodiopsida" -> "Fern"
+            "Bryopsida" -> "Moss"
+            else -> "Plant"
+        }
+        else -> null
+    }
+}
+
+fun emojiOf(sp: Species): String = when (sp.order) {
+    "Lepidoptera" -> "🦋"
+    "Coleoptera" -> "🪲"
+    "Hymenoptera" -> if (sp.family == "Formicidae") "🐜" else "🐝"
+    "Araneae" -> "🕷️"
+    "Orthoptera" -> "🦗"
+    "Diptera" -> "🪰"
+    "Blattodea" -> "🪳"
+    else -> groupEmoji(sp.group)
+}

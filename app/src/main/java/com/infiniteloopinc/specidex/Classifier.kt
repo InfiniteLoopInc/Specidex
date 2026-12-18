@@ -76,14 +76,38 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     @Synchronized
     fun classify(bitmap: Bitmap, mode: Mode): List<Candidate> {
         val square = centerSquare(bitmap)
+        val general = models["general"]
+        val generalScores = general?.let { run(it, square) }
+
+        // In Auto mode the general model first judges what kind of thing is in the photo
+        // (insect, bird, other animal, or none of those - likely a plant). Specialist models
+        // always name *something*, so a bird model shown a moth still says "owl"; their
+        // scores are scaled down when the general model sees no bird / insect / plant.
+        val weights = HashMap<String, Float>()
+        if (mode == Mode.AUTO && general != null && generalScores != null) {
+            val mass = HashMap<String, Float>()
+            val diff = general.labels.size - general.outSize
+            for (i in generalScores.indices) {
+                val ref = general.labels.getOrNull(i + diff)
+                val g = ref?.let { db[it.speciesId]?.group } ?: "none"
+                mass[g] = (mass[g] ?: 0f) + generalScores[i]
+            }
+            fun w(groups: List<String>, floor: Float) =
+                ((groups.sumOf { (mass[it] ?: 0f).toDouble() }.toFloat() + floor) / 0.5f).coerceAtMost(1f)
+            weights["birds"] = w(listOf("bird"), 0.02f)
+            weights["insects"] = w(listOf("insect", "arachnid"), 0.05f)
+            weights["plants"] = w(listOf("none"), 0.2f)
+        }
+
         val best = HashMap<String, Candidate>()
         for (name in mode.models) {
             val m = models[name] ?: continue
-            val scores = run(m, square)
+            val scores = if (name == "general" && generalScores != null) generalScores else run(m, square)
+            val weight = weights[name] ?: 1f
             val diff = m.labels.size - m.outSize
             val top = scores.indices.sortedByDescending { scores[it] }.take(8)
             for (i in top) {
-                val score = scores[i]
+                val score = scores[i] * weight
                 if (score < 0.02f) continue
                 val ref = m.labels.getOrNull(i + diff) ?: continue
                 val sp = db[ref.speciesId] ?: continue
@@ -93,7 +117,10 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             }
         }
         if (square !== bitmap) square.recycle()
-        return best.values.sortedByDescending { it.score }.take(6)
+        val sorted = best.values.sortedByDescending { it.score }
+        val topScore = sorted.firstOrNull()?.score ?: 0f
+        // Hide long-shot guesses that are far behind the best one.
+        return sorted.filter { it.score >= topScore * 0.1f }.take(6)
     }
 
     private fun run(m: Model, square: Bitmap): FloatArray {

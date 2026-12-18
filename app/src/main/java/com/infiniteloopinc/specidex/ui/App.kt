@@ -81,7 +81,9 @@ import com.infiniteloopinc.specidex.Classifier
 import com.infiniteloopinc.specidex.Images
 import com.infiniteloopinc.specidex.Mode
 import com.infiniteloopinc.specidex.SpeciesDb
-import com.infiniteloopinc.specidex.groupEmoji
+import com.infiniteloopinc.specidex.Species
+import com.infiniteloopinc.specidex.emojiOf
+import com.infiniteloopinc.specidex.kindOf
 import com.infiniteloopinc.specidex.iucnName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -400,7 +402,7 @@ private fun CandidateRow(cand: Candidate, owned: Boolean, enabled: Boolean, onCa
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(groupEmoji(sp.group), fontSize = 26.sp)
+        Text(emojiOf(sp), fontSize = 26.sp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -409,6 +411,7 @@ private fun CandidateRow(cand: Candidate, owned: Boolean, enabled: Boolean, onCa
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(sp.sci, fontStyle = FontStyle.Italic, fontSize = 12.sp, color = Muted)
+            kindLine(sp)?.let { Text(it, fontSize = 12.sp, color = Muted) }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 RarityBadge(sp.rarity)
                 Text("  ${(cand.score * 100).roundToInt()}% match" + if (owned) " · caught" else "", fontSize = 12.sp, color = Muted)
@@ -474,7 +477,7 @@ private fun CardScreen(
                     .padding(14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(groupEmoji(sp.group), fontSize = 20.sp)
+                    Text(emojiOf(sp), fontSize = 20.sp)
                     Spacer(Modifier.width(8.dp))
                     RarityBadge(sp.rarity)
                     Spacer(Modifier.weight(1f))
@@ -489,6 +492,7 @@ private fun CardScreen(
                 Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                 c.variant?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) }
                 Text(sp.sci, fontStyle = FontStyle.Italic, color = Muted)
+                kindLine(sp)?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp)) }
 
                 Spacer(Modifier.height(10.dp))
                 val taxo = listOfNotNull(sp.cls, sp.order, sp.family).joinToString(" › ")
@@ -553,4 +557,10 @@ private fun TopRow(onBack: () -> Unit, title: String, actions: @Composable () ->
         Spacer(Modifier.weight(1f))
         actions()
     }
+}
+
+/** e.g. "Moth · Noctuidae". */
+private fun kindLine(sp: Species): String? {
+    val kind = kindOf(sp) ?: return sp.family
+    return if (sp.family != null) "$kind · ${sp.family}" else kind
 }

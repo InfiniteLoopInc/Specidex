@@ -95,7 +95,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             fun w(groups: List<String>, floor: Float) =
                 ((groups.sumOf { (mass[it] ?: 0f).toDouble() }.toFloat() + floor) / 0.5f).coerceAtMost(1f)
             weights["birds"] = w(listOf("bird"), 0.02f)
-            weights["insects"] = w(listOf("insect", "arachnid"), 0.05f)
+            weights["insects"] = w(listOf("insect"), 0.05f)
             weights["plants"] = w(listOf("none"), 0.2f)
         }
 
@@ -120,7 +120,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         val sorted = best.values.sortedByDescending { it.score }
         val topScore = sorted.firstOrNull()?.score ?: 0f
         // Hide long-shot guesses that are far behind the best one.
-        return sorted.filter { it.score >= topScore * 0.1f }.take(6)
+        return sorted.filter { it.score >= topScore * 0.15f }.take(6)
     }
 
     private fun run(m: Model, square: Bitmap): FloatArray {

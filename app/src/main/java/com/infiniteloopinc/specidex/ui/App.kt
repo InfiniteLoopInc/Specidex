@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,7 +80,7 @@ import com.infiniteloopinc.specidex.Catch
 import com.infiniteloopinc.specidex.CatchStore
 import com.infiniteloopinc.specidex.Classifier
 import com.infiniteloopinc.specidex.Images
-import com.infiniteloopinc.specidex.Mode
+import com.infiniteloopinc.specidex.Identification
 import com.infiniteloopinc.specidex.SpeciesDb
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.emojiOf
@@ -144,6 +145,7 @@ fun SpecidexApp() {
                 engine = engine,
                 store = store,
                 onBack = { screen = Screen.Home },
+                onRetake = openCamera,
                 onCaught = { screen = Screen.Card(it.id, true) },
             )
             is Screen.Card -> {
@@ -179,6 +181,7 @@ private fun HomeScreen(
     var filter by rememberSaveable { mutableStateOf(GroupFilter.ALL) }
     val db = engine?.db
     val all = store.bestPerSpecies()
+    val found = all.count { !it.speciesId.startsWith("taxon:") } // exact species only
     val shown = all.filter { c ->
         val g = db?.get(c.speciesId)?.group ?: "other"
         filter.groups == null || g in filter.groups!!
@@ -189,7 +192,7 @@ private fun HomeScreen(
             Text("Specidex", fontSize = 30.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onBackground)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Stat("${all.size}", "species")
+                Stat("$found", "species")
                 Spacer(Modifier.width(24.dp))
                 Stat("${store.totalPoints}", "points")
                 Spacer(Modifier.width(24.dp))
@@ -198,13 +201,13 @@ private fun HomeScreen(
             if (db != null && db.species.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
-                    progress = { all.size.toFloat() / db.species.size },
+                    progress = { found.toFloat() / db.species.size },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                     color = MaterialTheme.colorScheme.secondary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 Text(
-                    "${all.size} of ${db.species.size} species found",
+                    "$found of ${db.species.size} species found",
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -314,25 +317,24 @@ private fun IdentifyScreen(
     engine: Engine?,
     store: CatchStore,
     onBack: () -> Unit,
+    onRetake: () -> Unit,
     onCaught: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf(Mode.AUTO) }
-    var results by remember { mutableStateOf<List<Candidate>?>(null) }
+    var result by remember { mutableStateOf<Identification?>(null) }
     var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(uri) {
         val b = withContext(Dispatchers.IO) { runCatching { Images.load(context, uri) }.getOrNull() }
         if (b == null) failed = true else bitmap = b
     }
-    LaunchedEffect(bitmap, mode, engine) {
+    LaunchedEffect(bitmap, engine) {
         val b = bitmap ?: return@LaunchedEffect
         val e = engine ?: return@LaunchedEffect
-        results = null
-        results = withContext(Dispatchers.Default) { e.classifier.classify(b, mode) }
+        result = withContext(Dispatchers.Default) { e.classifier.identify(b) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -344,44 +346,46 @@ private fun IdentifyScreen(
             if (b != null) {
                 Image(
                     b.asImageBitmap(), null,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).clip(RoundedCornerShape(16.dp)),
                     contentScale = ContentScale.Fit,
                 )
             } else if (failed) {
                 Text("Couldn't open that photo.", color = MaterialTheme.colorScheme.error)
             }
-            Spacer(Modifier.height(12.dp))
-            Text("What is it?", color = Muted, fontSize = 13.sp)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mode.entries.forEach { m ->
-                    FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) })
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            val r = results
+            Spacer(Modifier.height(16.dp))
+            val r = result
+            val cand = r?.candidate
             when {
-                failed -> {}
+                failed -> RetakeButton(onRetake)
                 r == null -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                     Text("  Identifying (offline)…", color = Muted)
                 }
-                r.isEmpty() -> Text(
-                    "No match. Try getting closer so the animal or plant fills the frame, or pick a different type above.",
-                    color = Muted, modifier = Modifier.padding(vertical = 16.dp)
-                )
+                cand == null -> {
+                    Text("🤔  Not sure what this is", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    Text(
+                        "Get closer so the animal, bug or plant fills most of the photo, keep it in focus, and try again.",
+                        color = Muted, modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    RetakeButton(onRetake)
+                }
                 else -> {
-                    if (r.first().score < 0.3f) {
-                        Text("Not very sure: pick the one that looks right.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-                    }
-                    r.forEach { cand ->
-                        CandidateRow(cand, owned = cand.species.id in store.speciesCaught, enabled = !saving) {
-                            val photo = bitmap ?: return@CandidateRow
-                            saving = true
-                            scope.launch {
-                                val c = withContext(Dispatchers.IO) { store.add(photo, cand) }
-                                onCaught(c)
-                            }
+                    ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving) {
+                        val photo = bitmap ?: return@ResultCard
+                        saving = true
+                        scope.launch {
+                            val c = withContext(Dispatchers.IO) { store.add(photo, cand) }
+                            onCaught(c)
                         }
+                    }
+                    if (!r.exact) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Couldn't tell the exact species. A closer, sharper photo can catch it properly.",
+                            color = Muted, fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        RetakeButton(onRetake)
                     }
                 }
             }
@@ -391,38 +395,51 @@ private fun IdentifyScreen(
 }
 
 @Composable
-private fun CandidateRow(cand: Candidate, owned: Boolean, enabled: Boolean, onCatch: () -> Unit) {
+private fun RetakeButton(onRetake: () -> Unit) {
+    OutlinedButton(onClick = onRetake, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+        Text("📷  Take another photo")
+    }
+}
+
+@Composable
+private fun ResultCard(cand: Candidate, exact: Boolean, owned: Boolean, enabled: Boolean, onCatch: () -> Unit) {
     val sp = cand.species
-    Row(
+    val shape = RoundedCornerShape(20.dp)
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardBg)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(sp.rarity.color.copy(alpha = 0.22f), CardBg)))
+            .rarityBorder(sp.rarity, 2.dp, shape)
+            .padding(16.dp),
     ) {
-        Text(emojiOf(sp), fontSize = 26.sp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                sp.common + (cand.variant?.let { " · $it" } ?: ""),
-                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(sp.sci, fontStyle = FontStyle.Italic, fontSize = 12.sp, color = Muted)
-            kindLine(sp)?.let { Text(it, fontSize = 12.sp, color = Muted) }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                RarityBadge(sp.rarity)
-                Text("  ${(cand.score * 100).roundToInt()}% match" + if (owned) " · caught" else "", fontSize = 12.sp, color = Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(emojiOf(sp), fontSize = 34.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    sp.common + (cand.variant?.let { " · $it" } ?: ""),
+                    fontSize = 22.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (exact) Text(sp.sci, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = Muted)
+                kindLine(sp)?.let { Text(it, fontSize = 13.sp, color = Muted) }
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            RarityBadge(sp.rarity)
+            Text(
+                "  ${(cand.score * 100).roundToInt()}% sure" + if (owned) " · already caught" else "",
+                fontSize = 13.sp, color = Muted,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
         Button(
             onClick = onCatch,
             enabled = enabled,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
             colors = ButtonDefaults.buttonColors(containerColor = sp.rarity.color, contentColor = Color(0xFF111111)),
-            shape = RoundedCornerShape(12.dp),
-        ) { Text("Catch", fontWeight = FontWeight.Bold) }
+            shape = RoundedCornerShape(14.dp),
+        ) { Text(if (owned) "Add photo" else "Catch it!", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
     }
 }
 

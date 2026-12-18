@@ -26,7 +26,41 @@ class SpeciesDb(
     val models: Map<String, List<LabelRef?>>,
     val species: Map<String, Species>,
 ) {
-    operator fun get(id: String): Species? = species[id]
+    operator fun get(id: String): Species? = species[id] ?: if (id.startsWith("taxon:")) parseTaxon(id) else null
+
+    /** A catch for a whole family/order/class when the exact species is unclear. */
+    fun taxon(rank: String, name: String, example: Species): Species {
+        val probe = when (rank) {
+            "family" -> example
+            "order" -> example.copy(family = null)
+            else -> example.copy(family = null, order = null)
+        }
+        val kind = kindOf(probe) ?: name
+        return parseTaxon("taxon:$rank:$name:${example.group}:$kind:${example.cls ?: ""}:${probe.order ?: ""}")!!
+    }
+
+    private fun parseTaxon(id: String): Species? {
+        val p = id.split(":")
+        if (p.size < 5) return null
+        val (_, rank, name, group, kind) = p
+        val cls = p.getOrNull(5)?.ifBlank { null }
+        val order = p.getOrNull(6)?.ifBlank { null }
+        return Species(
+            id = id,
+            sci = name,
+            common = "Unidentified ${kind.lowercase()}",
+            group = group,
+            rank = rank.uppercase(),
+            cls = if (rank == "class") name else cls,
+            order = if (rank == "order") name else order,
+            family = if (rank == "family") name else null,
+            occ = null,
+            iucn = null,
+            rarity = Rarity.COMMON,
+            summary = "Specidex could tell this is a ${kind.lowercase()} ($name) but not which species. " +
+                "Catch it again with a closer, sharper photo to add the exact species to your collection.",
+        )
+    }
 
     companion object {
         fun load(context: Context): SpeciesDb {

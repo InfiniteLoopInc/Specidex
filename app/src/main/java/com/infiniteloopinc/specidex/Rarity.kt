@@ -75,6 +75,8 @@ fun kindOf(sp: Species): String? = when (sp.order) {
         "reptile" -> "Reptile"
         "amphibian" -> "Amphibian"
         "fish" -> "Fish"
+        "insect" -> "Insect"
+        "arachnid" -> "Arachnid"
         "plant" -> when (sp.cls) {
             "Pinopsida" -> "Conifer"
             "Polypodiopsida" -> "Fern"

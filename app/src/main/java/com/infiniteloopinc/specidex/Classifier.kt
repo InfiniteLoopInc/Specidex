@@ -18,7 +18,17 @@ data class Candidate(
     val score: Float,
 )
 
-/** What the user says the photo shows. AUTO runs every model. */
+/**
+ * The app's single answer for a photo. [exact] is false when it could only tell the
+ * family or order (e.g. "Unidentified spider"); [candidate] is null when it can't tell at all.
+ */
+data class Identification(
+    val candidate: Candidate?,
+    val exact: Boolean,
+    val alternatives: List<Candidate>,
+)
+
+/** Which models to run. Only AUTO is offered in the app so players can't steer the answer. */
 enum class Mode(val label: String, val models: List<String>, val groups: Set<String>?) {
     AUTO("Auto", listOf("birds", "insects", "plants", "general"), null),
     BUG("Bug", listOf("insects", "general"), setOf("insect", "arachnid", "other")),
@@ -74,10 +84,47 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     @Synchronized
-    fun classify(bitmap: Bitmap, mode: Mode): List<Candidate> {
-        val square = centerSquare(bitmap)
+    fun identify(bitmap: Bitmap): Identification {
+        val ranked = rank(bitmap, Mode.AUTO)
+        val top = ranked.firstOrNull() ?: return Identification(null, false, emptyList())
+        val second = ranked.getOrNull(1)?.score ?: 0f
+        if (top.score >= MIN_CONFIDENCE && top.score >= second * MIN_LEAD) {
+            return Identification(top, true, ranked.drop(1))
+        }
+        // Not sure which species: if the likely ones share a family (or order, or class),
+        // award that instead, e.g. three spider species -> "Unidentified spider".
+        val ranks: List<Pair<String, (Species) -> String?>> = listOf(
+            "family" to { sp: Species -> sp.family },
+            "order" to { sp: Species -> sp.order },
+            "class" to { sp: Species -> sp.cls },
+        )
+        for ((rankName, key) in ranks) {
+            val sums = HashMap<String, Float>()
+            for (c in ranked) key(c.species)?.let { sums[it] = (sums[it] ?: 0f) + c.score }
+            val (taxon, sum) = sums.maxByOrNull { it.value } ?: continue
+            if (sum >= MIN_CONFIDENCE) {
+                val example = ranked.first { key(it.species) == taxon }.species
+                val sp = db.taxon(rankName, taxon, example)
+                return Identification(Candidate(sp, null, sum.coerceAtMost(1f)), false, ranked)
+            }
+        }
+        return Identification(null, false, ranked)
+    }
+
+    private fun rank(bitmap: Bitmap, mode: Mode): List<Candidate> {
+        // Look at the photo at three zoom levels and average: small subjects
+        // (a moth on a wall) are recognised much better when zoomed in.
+        val crops = ZOOMS.map { centerCrop(bitmap, it) }
+        fun avgScores(m: Model): FloatArray {
+            val acc = FloatArray(m.outSize)
+            for (c in crops) {
+                val r = run(m, c)
+                for (i in acc.indices) acc[i] += r[i] / crops.size
+            }
+            return acc
+        }
         val general = models["general"]
-        val generalScores = general?.let { run(it, square) }
+        val generalScores = general?.let { avgScores(it) }
 
         // In Auto mode the general model first judges what kind of thing is in the photo
         // (insect, bird, other animal, or none of those - likely a plant). Specialist models
@@ -102,7 +149,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         val best = HashMap<String, Candidate>()
         for (name in mode.models) {
             val m = models[name] ?: continue
-            val scores = if (name == "general" && generalScores != null) generalScores else run(m, square)
+            val scores = if (name == "general" && generalScores != null) generalScores else avgScores(m)
             val weight = weights[name] ?: 1f
             val diff = m.labels.size - m.outSize
             val top = scores.indices.sortedByDescending { scores[it] }.take(8)
@@ -116,7 +163,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
                 if (prev == null || prev.score < score) best[sp.id] = Candidate(sp, ref.variant, score)
             }
         }
-        if (square !== bitmap) square.recycle()
+        crops.forEach { if (it !== bitmap) it.recycle() }
         val sorted = best.values.sortedByDescending { it.score }
         val topScore = sorted.firstOrNull()?.score ?: 0f
         // Hide long-shot guesses that are far behind the best one.
@@ -180,9 +227,9 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         return out
     }
 
-    private fun centerSquare(b: Bitmap): Bitmap {
-        val side = min(b.width, b.height)
-        if (b.width == b.height) return b
+    private fun centerCrop(b: Bitmap, zoom: Float): Bitmap {
+        val side = (min(b.width, b.height) * zoom).toInt().coerceAtLeast(1)
+        if (b.width == side && b.height == side) return b
         return Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
     }
 
@@ -192,6 +239,10 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     companion object {
+        private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
+        private const val MIN_CONFIDENCE = 0.45f
+        private const val MIN_LEAD = 1.6f
+
         private fun mapAsset(context: Context, path: String): MappedByteBuffer {
             context.assets.openFd(path).use { fd ->
                 FileInputStream(fd.fileDescriptor).use { stream ->

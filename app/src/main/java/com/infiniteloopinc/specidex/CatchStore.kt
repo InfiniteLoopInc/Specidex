@@ -21,12 +21,20 @@ data class Catch(
     val confidence: Float,
 )
 
+/** A photo the app couldn't identify, kept so a later version can rescan it. */
+data class PendingPhoto(val id: String, val time: Long, val photo: String, val thumb: String)
+
 /** Saves catches as JPEGs plus one small JSON index in the app's private storage. */
 class CatchStore(context: Context) {
     private val dir = File(context.filesDir, "catches").apply { mkdirs() }
     private val index = File(context.filesDir, "catches.json")
 
+    private val pendingIndex = File(context.filesDir, "unidentified.json")
+
     var catches by mutableStateOf(load())
+        private set
+
+    var pending by mutableStateOf(loadPending())
         private set
 
     val totalPoints: Int get() = catches.sumOf { it.points }
@@ -38,7 +46,7 @@ class CatchStore(context: Context) {
 
     fun sightings(speciesId: String): Int = catches.count { it.speciesId == speciesId }
 
-    fun add(photo: Bitmap, candidate: Candidate): Catch {
+    fun add(photo: Bitmap, candidate: Candidate, time: Long = System.currentTimeMillis()): Catch {
         val id = UUID.randomUUID().toString()
         val full = File(dir, "$id.jpg")
         val thumb = File(dir, "${id}_t.jpg")
@@ -49,7 +57,7 @@ class CatchStore(context: Context) {
             id = id,
             speciesId = candidate.species.id,
             variant = candidate.variant,
-            time = System.currentTimeMillis(),
+            time = time,
             photo = full.absolutePath,
             thumb = thumb.absolutePath,
             points = if (isNew) candidate.species.rarity.points else 0,
@@ -71,6 +79,57 @@ class CatchStore(context: Context) {
         }
         catches = rest
         persist()
+    }
+
+    fun addPending(photo: Bitmap): PendingPhoto {
+        val id = UUID.randomUUID().toString()
+        val full = File(dir, "u_$id.jpg")
+        val thumb = File(dir, "u_${id}_t.jpg")
+        Images.saveJpeg(photo, full, 1280)
+        Images.saveJpeg(photo, thumb, 360, 82)
+        val p = PendingPhoto(id, System.currentTimeMillis(), full.absolutePath, thumb.absolutePath)
+        pending = pending + p
+        persistPending()
+        return p
+    }
+
+    fun deletePending(p: PendingPhoto) {
+        File(p.photo).delete()
+        File(p.thumb).delete()
+        pending = pending.filter { it.id != p.id }
+        persistPending()
+    }
+
+    /** A rescan identified it: turn it into a catch dated when the photo was taken. */
+    fun resolvePending(p: PendingPhoto, photo: Bitmap, candidate: Candidate): Catch {
+        val c = add(photo, candidate, p.time)
+        deletePending(p)
+        return c
+    }
+
+    private fun loadPending(): List<PendingPhoto> {
+        if (!pendingIndex.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(pendingIndex.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                PendingPhoto(o.getString("id"), o.getLong("time"), o.getString("photo"), o.getString("thumb"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun persistPending() {
+        val arr = JSONArray()
+        for (p in pending) {
+            arr.put(JSONObject().apply {
+                put("id", p.id); put("time", p.time); put("photo", p.photo); put("thumb", p.thumb)
+            })
+        }
+        val tmp = File(pendingIndex.parentFile, "unidentified.json.tmp")
+        tmp.writeText(arr.toString())
+        tmp.renameTo(pendingIndex)
     }
 
     private fun load(): List<Catch> {

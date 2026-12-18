@@ -81,6 +81,7 @@ import com.infiniteloopinc.specidex.CatchStore
 import com.infiniteloopinc.specidex.Classifier
 import com.infiniteloopinc.specidex.Images
 import com.infiniteloopinc.specidex.Identification
+import com.infiniteloopinc.specidex.PendingPhoto
 import com.infiniteloopinc.specidex.SpeciesDb
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.emojiOf
@@ -100,6 +101,8 @@ private sealed interface Screen {
     data object Home : Screen
     data class Identify(val uri: Uri) : Screen
     data class Card(val catchId: String, val fresh: Boolean) : Screen
+    data object Unidentified : Screen
+    data class Pending(val id: String) : Screen
 }
 
 @Composable
@@ -130,7 +133,9 @@ fun SpecidexApp() {
         }
     }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = screen != Screen.Home) {
+        screen = if (screen is Screen.Pending) Screen.Unidentified else Screen.Home
+    }
 
     Box(
         Modifier
@@ -139,7 +144,27 @@ fun SpecidexApp() {
             .safeDrawingPadding()
     ) {
         when (val s = screen) {
-            Screen.Home -> HomeScreen(store, engine, openCamera) { screen = Screen.Card(it.id, false) }
+            Screen.Home -> HomeScreen(
+                store, engine, openCamera,
+                onUnidentified = { screen = Screen.Unidentified },
+            ) { screen = Screen.Card(it.id, false) }
+            Screen.Unidentified -> UnidentifiedScreen(
+                store,
+                onBack = { screen = Screen.Home },
+                onOpen = { screen = Screen.Pending(it.id) },
+            )
+            is Screen.Pending -> {
+                val p = store.pending.firstOrNull { it.id == s.id }
+                if (p == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Unidentified }
+                } else {
+                    PendingScreen(
+                        p, engine, store,
+                        onBack = { screen = Screen.Unidentified },
+                        onCaught = { screen = Screen.Card(it.id, true) },
+                    )
+                }
+            }
             is Screen.Identify -> IdentifyScreen(
                 uri = s.uri,
                 engine = engine,
@@ -176,6 +201,7 @@ private fun HomeScreen(
     store: CatchStore,
     engine: Engine?,
     onCamera: () -> Unit,
+    onUnidentified: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf(GroupFilter.ALL) }
@@ -210,6 +236,22 @@ private fun HomeScreen(
                     "$found of ${db.species.size} species found",
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
                 )
+            }
+            if (store.pending.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onUnidentified)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("❔  Unidentified", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text("${store.pending.size} waiting  ›", color = Muted, fontSize = 13.sp)
+                }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,6 +368,17 @@ private fun IdentifyScreen(
     var failed by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Identification?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var keptForLater by remember { mutableStateOf(false) }
+
+    // Photos the app can't identify are kept so a future version can rescan them.
+    LaunchedEffect(result) {
+        val r = result
+        val b = bitmap
+        if (r != null && r.candidate == null && b != null && !keptForLater) {
+            withContext(Dispatchers.IO) { store.addPending(b) }
+            keptForLater = true
+        }
+    }
 
     LaunchedEffect(uri) {
         val b = withContext(Dispatchers.IO) { runCatching { Images.load(context, uri) }.getOrNull() }
@@ -367,6 +420,13 @@ private fun IdentifyScreen(
                         "Get closer so the animal, bug or plant fills most of the photo, keep it in focus, and try again.",
                         color = Muted, modifier = Modifier.padding(vertical = 8.dp)
                     )
+                    if (keptForLater) {
+                        Text(
+                            "❔ Saved to Unidentified. After an app update you can open it there and tap Rescan.",
+                            color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    }
                     RetakeButton(onRetake)
                 }
                 else -> {
@@ -386,6 +446,18 @@ private fun IdentifyScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         RetakeButton(onRetake)
+                        TextButton(
+                            onClick = {
+                                val photo = bitmap ?: return@TextButton
+                                saving = true
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { store.addPending(photo) }
+                                    onBack()
+                                }
+                            },
+                            enabled = !saving,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Keep it in Unidentified instead") }
                     }
                 }
             }
@@ -440,6 +512,134 @@ private fun ResultCard(cand: Candidate, exact: Boolean, owned: Boolean, enabled:
             colors = ButtonDefaults.buttonColors(containerColor = sp.rarity.color, contentColor = Color(0xFF111111)),
             shape = RoundedCornerShape(14.dp),
         ) { Text(if (owned) "Add photo" else "Catch it!", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+// ------------------------------------------------------------------ Unidentified
+
+@Composable
+private fun UnidentifiedScreen(store: CatchStore, onBack: () -> Unit, onOpen: (PendingPhoto) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopRow(onBack, "Unidentified")
+        Text(
+            "Photos Specidex couldn't identify yet. After an app update, open one and tap Rescan.",
+            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        if (store.pending.isEmpty()) {
+            Centered { Text("Nothing waiting.", color = Muted) }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(store.pending.sortedByDescending { it.time }, key = { it.id }) { p ->
+                    PhotoFile(
+                        p.thumb, 360,
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onOpen(p) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingScreen(
+    p: PendingPhoto,
+    engine: Engine?,
+    store: CatchStore,
+    onBack: () -> Unit,
+    onCaught: (Catch) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Identification?>(null) }
+    var photo by remember { mutableStateOf<Bitmap?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopRow(onBack, "Unidentified") {
+            IconButton(onClick = { confirmDelete = true }) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete photo", tint = Muted)
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            PhotoFile(
+                p.photo, 1280,
+                Modifier.fillMaxWidth().heightIn(max = 380.dp).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Fit,
+            )
+            Text(
+                "Taken " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(p.time)),
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+            )
+            val r = result
+            val cand = r?.candidate
+            when {
+                scanning -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Text("  Rescanning…", color = Muted)
+                }
+                r == null -> Button(
+                    onClick = {
+                        val e = engine ?: return@Button
+                        scanning = true
+                        scope.launch {
+                            val b = withContext(Dispatchers.IO) { Images.decodeFile(p.photo, 1600) }
+                            photo = b
+                            result = if (b == null) Identification(null, false, emptyList())
+                            else withContext(Dispatchers.Default) { e.classifier.identify(b) }
+                            scanning = false
+                        }
+                    },
+                    enabled = engine != null,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("🔄  Rescan", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                cand == null -> Text(
+                    "Still can't identify this one. It stays here for a future update.",
+                    color = Muted, modifier = Modifier.padding(vertical = 8.dp),
+                )
+                else -> {
+                    ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !scanning) {
+                        val b = photo ?: return@ResultCard
+                        scanning = true
+                        scope.launch {
+                            val c = withContext(Dispatchers.IO) { store.resolvePending(p, b, cand) }
+                            onCaught(c)
+                        }
+                    }
+                    if (!r.exact) {
+                        Text(
+                            "Only the group could be identified. You can catch it as that, or leave it here for a future update.",
+                            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this photo?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    store.deletePending(p)
+                    onBack()
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 }
 

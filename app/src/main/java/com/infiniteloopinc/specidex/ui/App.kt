@@ -8,7 +8,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -118,9 +116,6 @@ fun SpecidexApp() {
         val u = pendingUri
         if (ok && u != null) screen = Screen.Identify(Uri.parse(u))
     }
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) screen = Screen.Identify(uri)
-    }
     val openCamera = {
         val f = File(context.cacheDir, "captures/${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
         val u = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
@@ -130,9 +125,6 @@ fun SpecidexApp() {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
         }
-    }
-    val openGallery = {
-        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
@@ -144,7 +136,7 @@ fun SpecidexApp() {
             .safeDrawingPadding()
     ) {
         when (val s = screen) {
-            Screen.Home -> HomeScreen(store, engine, openCamera, openGallery) { screen = Screen.Card(it.id, false) }
+            Screen.Home -> HomeScreen(store, engine, openCamera) { screen = Screen.Card(it.id, false) }
             is Screen.Identify -> IdentifyScreen(
                 uri = s.uri,
                 engine = engine,
@@ -180,7 +172,6 @@ private fun HomeScreen(
     store: CatchStore,
     engine: Engine?,
     onCamera: () -> Unit,
-    onGallery: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf(GroupFilter.ALL) }
@@ -268,12 +259,6 @@ private fun HomeScreen(
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(16.dp),
             ) { Text("📷  Catch", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-            OutlinedButton(
-                onClick = onGallery,
-                enabled = engine != null,
-                modifier = Modifier.height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) { Text("🖼  Photos") }
         }
     }
 }

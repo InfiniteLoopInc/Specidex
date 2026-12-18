@@ -1,6 +1,6 @@
 # Specidex
 
-A real-life collection game for Android. Take a photo of an animal, bug or plant and
+A real-life collection game for Android. Take a photo of an animal, bug or plant (live from the camera only, no gallery uploads) and
 Specidex identifies it **on your phone, with no internet**, then adds it to your collection as
 a card with its rarity, points and facts.
 

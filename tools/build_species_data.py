@@ -36,6 +36,17 @@ DOMESTIC = {
     "Cavia porcellus", "Mesocricetus auratus", "Carassius auratus", "Apis mellifera",
     "Columba livia",
 }
+# Species that live with people and are everywhere, but that almost nobody bothers
+# to record, so their record counts would wrongly make them look rare.
+HOUSEHOLD = {
+    "Musca domestica", "Fannia canicularis", "Drosophila melanogaster", "Clogmia albipunctata",
+    "Culex pipiens", "Aedes aegypti", "Aedes albopictus", "Blattella germanica",
+    "Periplaneta americana", "Blatta orientalis", "Cimex lectularius", "Ctenocephalides felis",
+    "Lepisma saccharinum", "Tineola bisselliella", "Plodia interpunctella", "Lasius niger",
+    "Monomorium pharaonis", "Tapinoma sessile", "Pholcus phalangioides", "Parasteatoda tepidariorum",
+    "Tegenaria domestica", "Armadillidium vulgare", "Porcellio scaber", "Rattus norvegicus",
+    "Rattus rattus", "Mus musculus",
+}
 COMMON_OVERRIDE = {"Canis lupus familiaris": "Dog", "Felis catus": "Cat"}
 CATS = {"tabby": "Tabby", "tiger cat": "Tiger cat", "persian": "Persian",
         "siamese": "Siamese", "egyptian cat": "Egyptian Mau"}
@@ -388,7 +399,7 @@ def assign_rarity(species):
             tier = max(tier, 3)
         elif s["iucn"] == "NT":
             tier = max(tier, 2)
-        if sid in DOMESTIC:
+        if sid in DOMESTIC or sid in HOUSEHOLD:
             tier = 0
         s["rarity"] = tier
 
@@ -416,6 +427,9 @@ def main():
         inat_counts[name] = count
         if name not in items:
             items[name] = (name, common, group, kingdom)
+    for name in sorted(HOUSEHOLD):  # make sure household species can be caught
+        if name not in items:
+            items[name] = (name, None, None, "Animalia")
     print(f"iNaturalist top species: {len(top)} ({sum(1 for n in inat_counts if n in items)} total in list)")
     print(f"Looking up {len(items)} species…")
     species = {}

@@ -715,7 +715,7 @@ private fun CardScreen(
                 val taxo = listOfNotNull(sp.cls, sp.order, sp.family).joinToString(" › ")
                 if (taxo.isNotBlank()) InfoLine("Family tree", taxo)
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
-                sp.occ?.let { InfoLine("Records worldwide", "%,d".format(it)) }
+                sp.occ?.let { InfoLine("Recorded sightings", "%,d".format(it)) }
 
                 engine.db.funFact(sp)?.let { (fact, wholeFamily) ->
                     Spacer(Modifier.height(12.dp))

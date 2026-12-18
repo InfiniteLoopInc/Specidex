@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Measure how well Specidex identifies real photos.
+
+Downloads expert-verified ("research grade") photos from iNaturalist for a random
+sample of species the app knows, runs them through the same steps the app uses
+(Classifier.kt: three zoom levels, the general model's check, confidence rules)
+and reports how often the answer is right.
+
+Run after fetch_models.py and build_species_data.py:
+    python tools/eval_accuracy.py --per-group 50 --photos 2
+"""
+import argparse
+import io
+import json
+import os
+import random
+import time
+import urllib.parse
+import urllib.request
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from ai_edge_litert.interpreter import Interpreter
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "app" / "src" / "main" / "assets"
+UA = "Specidex-accuracy-test/1.0 (https://github.com/InfiniteLoopInc/specidex)"
+
+# --- keep in sync with Classifier.kt -------------------------------------------
+ZOOMS = [1.0, 0.7, 0.45]
+MIN_CONFIDENCE = 0.45
+MIN_LEAD = 1.6
+CUTOFF = 0.15
+GATES = {"birds": (["bird"], 0.02), "insects": (["insect"], 0.05), "plants": (["none"], 0.2)}
+MODELS = ["birds", "insects", "plants", "general"]
+# --------------------------------------------------------------------------------
+
+DB = json.loads((ASSETS / "species.json").read_text())
+SP = DB["species"]
+_interp = {}
+
+
+def ref(model, i):
+    r = DB["models"][model][i] if i < len(DB["models"][model]) else None
+    if r is None:
+        return None
+    return r if isinstance(r, str) else r[0]
+
+
+def run(model, img, naive):
+    it = _interp.get(model)
+    if it is None:
+        it = Interpreter(str(ASSETS / "models" / f"{model}.tflite"), num_threads=2)
+        it.allocate_tensors()
+        _interp[model] = it
+    inp, out = it.get_input_details()[0], it.get_output_details()[0]
+    h, w = inp["shape"][1], inp["shape"][2]
+    if naive:  # plain bilinear without antialiasing, like one big Bitmap.createScaledBitmap
+        a = np.asarray(img, dtype=np.float32)
+        ys = np.clip((np.arange(h) + 0.5) * a.shape[0] / h - 0.5, 0, a.shape[0] - 1)
+        xs = np.clip((np.arange(w) + 0.5) * a.shape[1] / w - 0.5, 0, a.shape[1] - 1)
+        y0, x0 = np.floor(ys).astype(int), np.floor(xs).astype(int)
+        y1, x1 = np.minimum(y0 + 1, a.shape[0] - 1), np.minimum(x0 + 1, a.shape[1] - 1)
+        fy, fx = (ys - y0)[:, None, None], (xs - x0)[None, :, None]
+        top = a[y0][:, x0] * (1 - fx) + a[y0][:, x1] * fx
+        bot = a[y1][:, x0] * (1 - fx) + a[y1][:, x1] * fx
+        x = (top * (1 - fy) + bot * fy).round().astype(np.uint8)
+    else:
+        x = np.asarray(img.resize((w, h), Image.BILINEAR), dtype=np.uint8)
+    it.set_tensor(inp["index"], x[None].astype(inp["dtype"]))
+    it.invoke()
+    y = it.get_tensor(out["index"])[0].astype(np.float32)
+    scale, zero = out["quantization"]
+    p = (y - zero) * (scale or 1 / 255)
+    if (p < 0).any() or p.sum() > 1.5:
+        p = np.exp(p - p.max()); p /= p.sum()
+    return p
+
+
+def crops(img):
+    w, h = img.size
+    out = []
+    for z in ZOOMS:
+        s = max(1, int(min(w, h) * z))
+        out.append(img.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s)))
+    return out
+
+
+def rank(img, naive=False):
+    cs = crops(img)
+    avg = {m: np.mean([run(m, c, naive) for c in cs], axis=0) for m in MODELS}
+    mass = defaultdict(float)
+    for i, v in enumerate(avg["general"]):
+        r = ref("general", i)
+        mass[SP[r]["group"] if r and r in SP else "none"] += float(v)
+    best = {}
+    for m in MODELS:
+        p = avg[m]
+        if m == "general":
+            wgt = 1.0
+        else:
+            groups, floor = GATES[m]
+            wgt = min(1.0, (sum(mass[g] for g in groups) + floor) / 0.5)
+        for i in np.argsort(-p)[:8]:
+            s = float(p[i]) * wgt
+            r = ref(m, i)
+            if s < 0.02 or not r or r not in SP:
+                continue
+            if r not in best or best[r] < s:
+                best[r] = s
+    ranked = sorted(best.items(), key=lambda x: -x[1])
+    if not ranked:
+        return []
+    top = ranked[0][1]
+    return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
+
+
+def identify(img, naive=False):
+    """Returns (kind, answer, ranked) where kind is exact | group | none."""
+    ranked = rank(img, naive)
+    if not ranked:
+        return "none", None, ranked
+    second = ranked[1][1] if len(ranked) > 1 else 0
+    if ranked[0][1] >= MIN_CONFIDENCE and ranked[0][1] >= second * MIN_LEAD:
+        return "exact", ranked[0][0], ranked
+    for key in ("family", "order", "class"):
+        sums = defaultdict(float)
+        for r, s in ranked:
+            if SP[r].get(key):
+                sums[SP[r][key]] += s
+        if sums:
+            taxon, total = max(sums.items(), key=lambda x: x[1])
+            if total >= MIN_CONFIDENCE:
+                return "group", taxon, ranked
+    return "none", None, ranked
+
+
+# --- iNaturalist ------------------------------------------------------------------
+def get(url, as_json=True):
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                data = r.read()
+            return json.loads(data) if as_json else data
+        except Exception:  # noqa: BLE001
+            time.sleep(2 * (attempt + 1))
+    return None
+
+
+def inat_photos(sci, n):
+    q = urllib.parse.urlencode({
+        "taxon_name": sci, "quality_grade": "research", "photos": "true",
+        "per_page": 30, "order_by": "votes",
+    })
+    d = get(f"https://api.inaturalist.org/v1/observations?{q}")
+    time.sleep(1.0)  # iNaturalist asks for <= 1 request/second
+    urls = []
+    for o in (d or {}).get("results", []):
+        t = (o.get("taxon") or {}).get("name", "")
+        if not t.lower().startswith(sci.lower()) or not o.get("photos"):
+            continue
+        urls.append(o["photos"][0]["url"].replace("/square.", "/medium."))
+        if len(urls) >= n:
+            break
+    return urls
+
+
+def sample_species(per_group, seed):
+    rnd = random.Random(seed)
+    pools = {}
+    for model, group in (("birds", "bird"), ("insects", "insect"), ("plants", "plant"), ("general", "other animal")):
+        ids = {ref(model, i) for i in range(len(DB["models"][model]))}
+        ids = sorted(r for r in ids if r and r in SP and len(r.split()) == 2 and "×" not in r)
+        if model == "general":
+            ids = [r for r in ids if SP[r]["group"] not in ("bird", "insect")]
+        pools[group] = rnd.sample(ids, min(per_group, len(ids)))
+    return pools
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--per-group", type=int, default=50)
+    ap.add_argument("--photos", type=int, default=2)
+    ap.add_argument("--seed", type=int, default=7)
+    args = ap.parse_args()
+
+    pools = sample_species(args.per_group, args.seed)
+    jobs = []
+    for group, ids in pools.items():
+        for sid in ids:
+            for url in inat_photos(sid, args.photos):
+                jobs.append((group, sid, url))
+    print(f"{len(jobs)} photos for {sum(len(v) for v in pools.values())} species")
+
+    def load(job):
+        data = get(job[2], as_json=False)
+        try:
+            return job, Image.open(io.BytesIO(data)).convert("RGB") if data else None
+        except Exception:  # noqa: BLE001
+            return job, None
+
+    with ThreadPoolExecutor(8) as ex:
+        loaded = [x for x in ex.map(load, jobs) if x[1] is not None]
+
+    rows = []
+    for (group, sid, url), img in loaded:
+        kind, ans, ranked = identify(img)
+        nkind, nans, _ = identify(img, naive=True)
+        truth = SP[sid]
+        if kind == "exact":
+            outcome = "right" if ans == sid else "wrong"
+        elif kind == "group":
+            outcome = "group-right" if ans in (truth.get("family"), truth.get("order"), truth.get("class")) else "group-wrong"
+        else:
+            outcome = "not-sure"
+        top1 = ranked[0][0] if ranked else None
+        rows.append({
+            "group": group, "species": sid, "common": truth["common"], "url": url,
+            "outcome": outcome, "answer": SP[ans]["common"] if kind == "exact" else ans,
+            "top1_right": top1 == sid, "top3_right": sid in [r for r, _ in ranked[:3]],
+            "naive_right": nkind == "exact" and nans == sid,
+        })
+
+    order = ["right", "group-right", "not-sure", "group-wrong", "wrong"]
+    lines = ["## Specidex accuracy test", "",
+             f"{len(rows)} research-grade iNaturalist photos, {args.photos} per species, seed {args.seed}.", "",
+             "| Group | Photos | " + " | ".join(order) + " | Top guess right | In top 3 |",
+             "|---|---|" + "---|" * len(order) + "---|---|"]
+    for g in list(pools) + ["ALL"]:
+        rs = [r for r in rows if g == "ALL" or r["group"] == g]
+        if not rs:
+            continue
+        c = Counter(r["outcome"] for r in rs)
+        pct = lambda n: f"{100 * n / len(rs):.0f}%"  # noqa: E731
+        lines.append(f"| {g} | {len(rs)} | " + " | ".join(pct(c[o]) for o in order)
+                     + f" | {pct(sum(r['top1_right'] for r in rs))} | {pct(sum(r['top3_right'] for r in rs))} |")
+    lines += ["", f"Exact-and-right without antialiased resizing (old app behaviour): "
+              f"{100 * sum(r['naive_right'] for r in rows) / max(1, len(rows)):.0f}%", "",
+              "### Confident but wrong", ""]
+    for r in [r for r in rows if r["outcome"] == "wrong"][:40]:
+        lines.append(f"- {r['common']} ({r['species']}) → said **{r['answer']}** [photo]({r['url']})")
+    report = "\n".join(lines)
+    print(report)
+    Path("accuracy.md").write_text(report)
+    Path("accuracy.json").write_text(json.dumps(rows, indent=1))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(report + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -114,7 +114,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     private fun rank(bitmap: Bitmap, mode: Mode): List<Candidate> {
         // Look at the photo at three zoom levels and average: small subjects
         // (a moth on a wall) are recognised much better when zoomed in.
-        val crops = ZOOMS.map { centerCrop(bitmap, it) }
+        val crops = ZOOMS.map { shrink(centerCrop(bitmap, it), 224) }
         fun avgScores(m: Model): FloatArray {
             val acc = FloatArray(m.outSize)
             for (c in crops) {
@@ -225,6 +225,17 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             for (i in out.indices) out[i] /= total
         }
         return out
+    }
+
+    /** Halve repeatedly before the final resize so small details aren't lost to aliasing. */
+    private fun shrink(src: Bitmap, target: Int): Bitmap {
+        var b = src
+        while (b.width >= target * 2 && b.height >= target * 2) {
+            val half = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+            if (b !== src) b.recycle()
+            b = half
+        }
+        return b
     }
 
     private fun centerCrop(b: Bitmap, zoom: Float): Bitmap {

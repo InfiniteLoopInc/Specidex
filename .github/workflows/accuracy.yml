@@ -1,0 +1,64 @@
+name: Accuracy test
+
+# Run from the Actions tab ("Run workflow"). Downloads expert-verified iNaturalist
+# photos and runs them through the app's identification steps (tools/eval_accuracy.py).
+on:
+  workflow_dispatch:
+    inputs:
+      per_group:
+        description: Species to test per group (birds, insects, plants, other animals)
+        default: "50"
+      photos:
+        description: Photos per species
+        default: "2"
+      seed:
+        description: Random seed (change it to test different species)
+        default: "7"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore models
+        uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/assets/models
+          key: models-${{ hashFiles('tools/fetch_models.py') }}
+
+      - name: Download models
+        run: python tools/fetch_models.py
+
+      - name: Restore species lookups
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}
+          restore-keys: species-
+
+      - name: Build species data
+        run: python tools/build_species_data.py
+
+      - name: Install test dependencies
+        run: pip install ai-edge-litert numpy pillow
+
+      - name: Run accuracy test
+        run: >
+          python tools/eval_accuracy.py
+          --per-group ${{ inputs.per_group }}
+          --photos ${{ inputs.photos }}
+          --seed ${{ inputs.seed }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: accuracy-report
+          path: |
+            accuracy.md
+            accuracy.json

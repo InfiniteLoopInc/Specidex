@@ -29,14 +29,14 @@ class SpeciesDb(
     operator fun get(id: String): Species? = species[id] ?: if (id.startsWith("taxon:")) parseTaxon(id) else null
 
     /** A catch for a whole family/order/class when the exact species is unclear. */
-    fun taxon(rank: String, name: String, example: Species): Species {
+    fun taxon(rank: String, name: String, example: Species, label: String? = null): Species {
         val probe = when (rank) {
-            "family" -> example
+            "genus", "family" -> example
             "order" -> example.copy(family = null)
             else -> example.copy(family = null, order = null)
         }
-        val kind = kindOf(probe) ?: name
-        return parseTaxon("taxon:$rank:$name:${example.group}:$kind:${example.cls ?: ""}:${probe.order ?: ""}")!!
+        val kind = (label ?: kindOf(probe) ?: name).replace(":", " ")
+        return parseTaxon("taxon:$rank:$name:${example.group}:$kind:${example.cls ?: ""}:${probe.order ?: ""}:${if (rank == "genus") example.family ?: "" else ""}")!!
     }
 
     private fun parseTaxon(id: String): Species? {
@@ -53,7 +53,7 @@ class SpeciesDb(
             rank = rank.uppercase(),
             cls = if (rank == "class") name else cls,
             order = if (rank == "order") name else order,
-            family = if (rank == "family") name else null,
+            family = if (rank == "family") name else if (rank == "genus") p.getOrNull(7)?.ifBlank { null } else null,
             occ = null,
             iucn = null,
             rarity = Rarity.COMMON,

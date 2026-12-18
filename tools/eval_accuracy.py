@@ -118,24 +118,59 @@ def rank(img, naive=False):
     return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
 
 
-def identify(img, naive=False):
-    """Returns (kind, answer, ranked) where kind is exact | group | none."""
-    ranked = rank(img, naive)
+SPECIES_RANKS = {"SPECIES", "SUBSPECIES", "VARIETY", "FORM"}
+
+
+def is_species(r):
+    s = SP[r]
+    return s.get("rank") in SPECIES_RANKS or (s.get("rank") is None and len(r.split()) >= 2)
+
+
+def genus_of(r):
+    s = SP[r]
+    if s.get("rank") == "GENUS":
+        return r
+    return r.split()[0] if is_species(r) else None
+
+
+def decide(ranked, min_conf=MIN_CONFIDENCE, min_lead=MIN_LEAD):
+    """Mirror of Classifier.identify. Returns (kind, answer) with kind exact | group | none."""
     if not ranked:
-        return "none", None, ranked
-    second = ranked[1][1] if len(ranked) > 1 else 0
-    if ranked[0][1] >= MIN_CONFIDENCE and ranked[0][1] >= second * MIN_LEAD:
-        return "exact", ranked[0][0], ranked
-    for key in ("family", "order", "class"):
+        return "none", None
+    top = next(((r, s) for r, s in ranked if is_species(r)), None)
+    if top:
+        rival = max([s for r, s in ranked if r != top[0]
+                     and not (not is_species(r) and SP[r].get("order") == SP[top[0]].get("order"))], default=0)
+        if top[1] >= min_conf and top[1] >= rival * min_lead:
+            return "exact", top[0]
+    keys = [("genus", genus_of), ("family", lambda r: SP[r].get("family")),
+            ("order", lambda r: SP[r].get("order")), ("class", lambda r: SP[r].get("class"))]
+    for _, key in keys:
         sums = defaultdict(float)
         for r, s in ranked:
-            if SP[r].get(key):
-                sums[SP[r][key]] += s
+            k = key(r)
+            if k:
+                sums[k] += s
         if sums:
             taxon, total = max(sums.items(), key=lambda x: x[1])
-            if total >= MIN_CONFIDENCE:
-                return "group", taxon, ranked
-    return "none", None, ranked
+            if total >= min_conf:
+                return "group", taxon
+    return "none", None
+
+
+def identify(img, naive=False):
+    ranked = rank(img, naive)
+    kind, ans = decide(ranked)
+    return kind, ans, ranked
+
+
+def outcome(kind, ans, sid):
+    t = SP[sid]
+    if kind == "exact":
+        return "right" if ans == sid else "wrong"
+    if kind == "group":
+        return "group-right" if ans in (sid.split()[0], t.get("family"), t.get("order"), t.get("class")) else "group-wrong"
+    return "not-sure"
 
 
 # --- iNaturalist ------------------------------------------------------------------
@@ -211,16 +246,12 @@ def main():
         kind, ans, ranked = identify(img)
         nkind, nans, _ = identify(img, naive=True)
         truth = SP[sid]
-        if kind == "exact":
-            outcome = "right" if ans == sid else "wrong"
-        elif kind == "group":
-            outcome = "group-right" if ans in (truth.get("family"), truth.get("order"), truth.get("class")) else "group-wrong"
-        else:
-            outcome = "not-sure"
+        oc = outcome(kind, ans, sid)
         top1 = ranked[0][0] if ranked else None
         rows.append({
             "group": group, "species": sid, "common": truth["common"], "url": url,
-            "outcome": outcome, "answer": SP[ans]["common"] if kind == "exact" else ans,
+            "outcome": oc, "answer": SP[ans]["common"] if kind == "exact" else ans,
+            "ranked": [[r, round(v, 4)] for r, v in ranked],
             "top1_right": top1 == sid, "top3_right": sid in [r for r, _ in ranked[:3]],
             "naive_right": nkind == "exact" and nans == sid,
         })
@@ -238,6 +269,16 @@ def main():
         pct = lambda n: f"{100 * n / len(rs):.0f}%"  # noqa: E731
         lines.append(f"| {g} | {len(rs)} | " + " | ".join(pct(c[o]) for o in order)
                      + f" | {pct(sum(r['top1_right'] for r in rs))} | {pct(sum(r['top3_right'] for r in rs))} |")
+    # Try other confidence settings on the same photos.
+    lines += ["", "### Confidence settings", "",
+              "| min confidence | min lead | right | group-right | not-sure | wrong (any) |", "|---|---|---|---|---|---|"]
+    for mc in (0.3, 0.35, 0.4, 0.45, 0.5, 0.6):
+        for ml in (1.2, 1.6, 2.0, 3.0):
+            c = Counter(outcome(*decide([tuple(x) for x in r["ranked"]], mc, ml), r["species"]) for r in rows)
+            n = max(1, len(rows))
+            mark = " ←" if (mc, ml) == (MIN_CONFIDENCE, MIN_LEAD) else ""
+            lines.append(f"| {mc} | {ml} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
+                         f"{100*c['not-sure']/n:.0f}% | {100*(c['wrong']+c['group-wrong'])/n:.0f}%{mark} |")
     lines += ["", f"Exact-and-right without antialiased resizing (old app behaviour): "
               f"{100 * sum(r['naive_right'] for r in rows) / max(1, len(rows)):.0f}%", "",
               "### Confident but wrong", ""]

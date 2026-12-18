@@ -86,14 +86,24 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     @Synchronized
     fun identify(bitmap: Bitmap): Identification {
         val ranked = rank(bitmap, Mode.AUTO)
-        val top = ranked.firstOrNull() ?: return Identification(null, false, emptyList())
-        val second = ranked.getOrNull(1)?.score ?: 0f
-        if (top.score >= MIN_CONFIDENCE && top.score >= second * MIN_LEAD) {
-            return Identification(top, true, ranked.drop(1))
+        if (ranked.isEmpty()) return Identification(null, false, emptyList())
+
+        // Only species-level labels can be an exact answer. Broad labels from the general
+        // model ("Dragonfly", "Pelican") support a group-level catch instead, and don't
+        // count against a specialist's species from the same order.
+        val top = ranked.firstOrNull { isSpecies(it.species) }
+        if (top != null) {
+            val rival = ranked.filter { it !== top && !(!isSpecies(it.species) && it.species.order == top.species.order) }
+                .maxOfOrNull { it.score } ?: 0f
+            if (top.score >= MIN_CONFIDENCE && top.score >= rival * MIN_LEAD) {
+                return Identification(top, true, ranked.filter { it !== top })
+            }
         }
-        // Not sure which species: if the likely ones share a family (or order, or class),
+
+        // Not sure which species: if the likely ones share a genus, family, order or class,
         // award that instead, e.g. three spider species -> "Unidentified spider".
         val ranks: List<Pair<String, (Species) -> String?>> = listOf(
+            "genus" to { sp: Species -> genusOf(sp) },
             "family" to { sp: Species -> sp.family },
             "order" to { sp: Species -> sp.order },
             "class" to { sp: Species -> sp.cls },
@@ -104,7 +114,9 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             val (taxon, sum) = sums.maxByOrNull { it.value } ?: continue
             if (sum >= MIN_CONFIDENCE) {
                 val example = ranked.first { key(it.species) == taxon }.species
-                val sp = db.taxon(rankName, taxon, example)
+                // If the general model named this group itself, use its name ("Pelican").
+                val label = ranked.firstOrNull { !isSpecies(it.species) && it.species.sci == taxon }?.species?.common
+                val sp = db.taxon(rankName, taxon, example, label)
                 return Identification(Candidate(sp, null, sum.coerceAtMost(1f)), false, ranked)
             }
         }
@@ -250,6 +262,17 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     companion object {
+        private val SPECIES_RANKS = setOf("SPECIES", "SUBSPECIES", "VARIETY", "FORM")
+
+        fun isSpecies(sp: Species): Boolean =
+            sp.rank in SPECIES_RANKS || (sp.rank == null && !sp.id.startsWith("taxon:") && sp.sci.trim().contains(' '))
+
+        fun genusOf(sp: Species): String? = when {
+            sp.rank == "GENUS" -> sp.sci
+            isSpecies(sp) -> sp.sci.substringBefore(' ')
+            else -> null
+        }
+
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
         private const val MIN_CONFIDENCE = 0.45f
         private const val MIN_LEAD = 1.6f

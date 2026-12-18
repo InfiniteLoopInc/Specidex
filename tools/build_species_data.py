@@ -40,6 +40,26 @@ CATS = {"tabby": "Tabby", "tiger cat": "Tiger cat", "persian": "Persian",
         "siamese": "Siamese", "egyptian cat": "Egyptian Mau"}
 TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
 
+# Broad ImageNet labels that GBIF matches badly (homonyms such as the plant genus
+# Anisoptera, or ranks its backbone lacks): (rank, class, order, family, group).
+OVERRIDES = {
+    "Anisoptera": ("SUBORDER", "Insecta", "Odonata", None, "insect"),
+    "Zygoptera": ("SUBORDER", "Insecta", "Odonata", None, "insect"),
+    "Colias": ("GENUS", "Insecta", "Lepidoptera", "Pieridae", "insect"),
+    "Centropus": ("GENUS", "Aves", "Cuculiformes", "Cuculidae", "bird"),
+    "Gazella": ("GENUS", "Mammalia", "Artiodactyla", "Bovidae", "mammal"),
+    "Mustela": ("GENUS", "Mammalia", "Carnivora", "Mustelidae", "mammal"),
+    "Isopoda": ("ORDER", "Malacostraca", "Isopoda", None, "crustacean"),
+    "Astacidea": ("INFRAORDER", "Malacostraca", "Decapoda", None, "crustacean"),
+    "Paguroidea": ("SUPERFAMILY", "Malacostraca", "Decapoda", None, "crustacean"),
+    "Cicindelinae": ("SUBFAMILY", "Insecta", "Coleoptera", "Carabidae", "insect"),
+    "Scarabaeinae": ("SUBFAMILY", "Insecta", "Coleoptera", "Scarabaeidae", "insect"),
+    "Dynastinae": ("SUBFAMILY", "Insecta", "Coleoptera", "Scarabaeidae", "insect"),
+    "Caelifera": ("SUBORDER", "Insecta", "Orthoptera", None, "insect"),
+    "Phasmatodea": ("ORDER", "Insecta", "Phasmida", None, "insect"),
+    "Lutrinae": ("SUBFAMILY", "Mammalia", "Carnivora", "Mustelidae", "mammal"),
+}
+
 # ---------------------------------------------------------------- http + cache
 _cache = {}
 _lock = threading.Lock()
@@ -153,8 +173,11 @@ def build_label_refs():
 
 
 # ---------------------------------------------------------------- lookups
-def gbif_match(name):
-    d = get_json(f"https://api.gbif.org/v1/species/match?name={q(name)}&verbose=false")
+def gbif_match(name, kingdom=None):
+    hint = f"&kingdom={kingdom}" if kingdom else ""
+    d = get_json(f"https://api.gbif.org/v1/species/match?name={q(name)}&verbose=false{hint}")
+    if d and kingdom and d.get("kingdom") not in (None, kingdom):
+        d = None  # a homonym in another kingdom
     if d and d.get("matchType") not in (None, "NONE") and d.get("usageKey"):
         return {
             "key": d.get("acceptedUsageKey") or d.get("usageKey"),
@@ -243,13 +266,19 @@ def group_of(m, fallback):
 
 def lookup(item):
     name, common_hint, group_hint = item
-    m = gbif_match(name)
+    # Labels without a group hint come from the general (ImageNet) model: all animals.
+    m = gbif_match(name, None if group_hint in ("bird", "insect", "plant") else "Animalia")
+    if name in OVERRIDES:
+        rank, cls, order, family, grp = OVERRIDES[name]
+        m = dict(m or {}, rank=rank, kingdom="Animalia", **{"class": cls}, order=order, family=family)
+        group_hint = grp
     occ = iucn = vern = None
     if m and m.get("key"):
         occ = gbif_count(m["key"])
         iucn = gbif_iucn(m["key"])
         vern = gbif_vernacular(m["key"])
-    w = wiki_summary(name)
+    # Homonyms: look these up on Wikipedia by their common name ("Dragonfly").
+    w = wiki_summary(common_hint if name in OVERRIDES and common_hint else name)
     summary = None
     wiki_common = None
     if w and w["extract"] and wiki_is_about(name, w):

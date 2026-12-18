@@ -64,12 +64,16 @@ def labels_from_zip(zf):
             continue
         lines = [l.strip() for l in zf.read(name).decode("utf-8", "replace").splitlines()]
         lines = [l for l in lines if l]
-        # Locale/display-name files are usually smaller or prefixed; take the longest list.
-        if best is None or len(lines) > len(best[1]):
-            best = (name, lines)
+        # AIY models ship Knowledge Graph ids (/m/0406s38) plus an English file
+        # (probability-labels-en.txt) with the scientific names. Skip the ids.
+        if sum(l.startswith(("/m/", "/g/")) for l in lines) > len(lines) // 2:
+            continue
+        english = name.lower().endswith("-en.txt")
+        if best is None or (english, len(lines)) > (best[2], len(best[1])):
+            best = (name, lines, english)
     if not best:
         return None
-    name, lines = best
+    name, lines, _ = best
     if name.lower().endswith(".csv") and lines and "," in lines[0]:
         # AIY label maps are "id,name" CSVs.
         if lines[0].lower().startswith("id,"):

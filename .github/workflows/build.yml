@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -39,17 +39,23 @@ jobs:
         run: python tools/fetch_models.py
 
       # 2. Species facts + rarity (GBIF, IUCN, Wikipedia), baked into the app
-      - name: Cache species lookups
-        uses: actions/cache@v4
+      - name: Restore species lookups
+        uses: actions/cache/restore@v4
         with:
           path: tools/.cache
-          key: species-${{ hashFiles('tools/build_species_data.py', 'tools/imagenet_animals.tsv', 'tools/fetch_models.py') }}-${{ github.run_id }}
-          restore-keys: |
-            species-${{ hashFiles('tools/build_species_data.py', 'tools/imagenet_animals.tsv', 'tools/fetch_models.py') }}-
-            species-
+          key: species-${{ github.run_id }}
+          restore-keys: species-
 
       - name: Build species data
         run: python tools/build_species_data.py
+
+      # Saved even if a later step fails, so finished lookups are never repeated.
+      - name: Save species lookups
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}
 
       # 3. The app
       - uses: gradle/actions/setup-gradle@v4

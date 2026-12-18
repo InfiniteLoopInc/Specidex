@@ -36,15 +36,23 @@ NONE_PROMPTS = [
 ]
 
 
-def prompt(sid, s):
-    """BioCLIP was trained on 'a photo of <full taxonomy> with common name <name>.'"""
+def prompts(sid, s):
+    """Descriptions in the styles BioCLIP was trained on ("mixed text types")."""
     parts = [s.get("kingdom"), s.get("phylum"), s.get("class"), s.get("order"), s.get("family")]
-    words = sid.split()
-    taxo = " ".join([p for p in parts if p] + words)
+    taxo = " ".join([p for p in parts if p] + sid.split())
     common = s.get("common") or ""
-    if common and common.lower() != sid.lower() and not common.startswith("Unidentified"):
-        return f"a photo of {taxo} with common name {common.lower()}."
-    return f"a photo of {taxo}."
+    if not common or common.lower() == sid.lower() or common.startswith("Unidentified"):
+        common = ""
+    return {
+        "mixed": f"a photo of {taxo} with common name {common.lower()}." if common else f"a photo of {taxo}.",
+        "taxonomic": f"a photo of {taxo}.",
+        "scientific": f"a photo of {sid}.",
+        "common": f"a photo of {common.lower()}." if common else f"a photo of {sid}.",
+    }
+
+
+# Which description style the app uses; the accuracy test compares all of them.
+TEXT_STYLE = os.environ.get("BIOCLIP_TEXT", "ensemble")
 
 
 class Visual(torch.nn.Module):
@@ -169,14 +177,28 @@ def main():
     model.eval()
     export_visual(model)
 
-    texts = [prompt(sid, sp[sid]) for sid in ids] + NONE_PROMPTS
-    rows = []
-    with torch.no_grad():
-        for i in range(0, len(texts), 256):
-            t = model.encode_text(tokenizer(texts[i:i + 256]))
-            rows.append((t / t.norm(dim=-1, keepdim=True)).numpy())
-    emb = np.concatenate(rows).astype("<f2")
+    def encode(texts):
+        rows = []
+        with torch.no_grad():
+            for i in range(0, len(texts), 256):
+                t = model.encode_text(tokenizer(texts[i:i + 256]))
+                rows.append((t / t.norm(dim=-1, keepdim=True)).numpy())
+        return np.concatenate(rows)
+
+    per_style = [prompts(sid, sp[sid]) for sid in ids]
+    none = encode(NONE_PROMPTS)
+    styles = {}
+    for style in ("mixed", "taxonomic", "scientific", "common"):
+        styles[style] = encode([p[style] for p in per_style])
+    ens = sum(styles.values())
+    styles["ensemble"] = ens / np.linalg.norm(ens, axis=1, keepdims=True)
+    variants = WORK / "text_variants"
+    variants.mkdir(parents=True, exist_ok=True)
+    for style, m in styles.items():
+        np.concatenate([m, none]).astype("<f2").tofile(variants / f"{style}.bin")
+    emb = np.concatenate([styles[TEXT_STYLE], none]).astype("<f2")
     emb.tofile(OUT / "text_f16.bin")
+    texts = [per_style[0][TEXT_STYLE if TEXT_STYLE != "ensemble" else "mixed"]]
     meta = {
         "ids": ids + [f"_none:{p}" for p in NONE_PROMPTS],
         "dim": int(emb.shape[1]),
@@ -184,10 +206,11 @@ def main():
         "mean": [0.48145466, 0.4578275, 0.40821073],
         "std": [0.26862954, 0.26130258, 0.27577711],
         "size": 224,
+        "text_style": TEXT_STYLE,
     }
     (OUT / "meta.json").write_text(json.dumps(meta))
     zero_shot_check(model, tokenizer, ids, emb, meta["logit_scale"])
-    print(f"BioCLIP: {len(ids)} species + {len(NONE_PROMPTS)} non-organism prompts, "
+    print(f"BioCLIP ({TEXT_STYLE} descriptions): {len(ids)} species + {len(NONE_PROMPTS)} non-organism prompts, "
           f"text {emb.nbytes/1e6:.1f} MB, logit scale {meta['logit_scale']:.1f}")
     print("Example prompt:", texts[0])
 

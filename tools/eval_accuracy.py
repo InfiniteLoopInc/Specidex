@@ -135,19 +135,29 @@ def bioclip(path="visual_int8.onnx"):
     return BIO
 
 
-def bioclip_rank(img):
+def bioclip_embed(img):
+    """Image embeddings for the app's three zoom levels."""
     b = bioclip()
     meta = b["meta"]
     mean = np.array(meta["mean"], np.float32)
     std = np.array(meta["std"], np.float32)
-    probs = 0
+    out = []
     for c in crops(img):
         x = np.asarray(c.resize((meta["size"],) * 2, Image.BICUBIC), np.float32) / 255.0
         x = ((x - mean) / std).transpose(2, 0, 1)[None]
-        e = b["sess"].run(None, {"pixels": x})[0][0]
-        logits = meta["logit_scale"] * (b["text"] @ e)
+        out.append(b["sess"].run(None, {"pixels": x})[0][0])
+    return out
+
+
+def bioclip_rank(embs, text=None):
+    b = bioclip()
+    meta = b["meta"]
+    text = b["text"] if text is None else text
+    probs = 0
+    for e in embs:
+        logits = meta["logit_scale"] * (text @ e)
         p = np.exp(logits - logits.max())
-        probs = probs + p / p.sum() / len(ZOOMS)
+        probs = probs + p / p.sum() / len(embs)
     ranked = []
     for i in np.argsort(-probs)[:30]:
         sid = meta["ids"][i]
@@ -158,6 +168,14 @@ def bioclip_rank(img):
         return []
     top = ranked[0][1]
     return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
+
+
+def text_variants():
+    d = ROOT / "tools" / ".bioclip_cache" / "text_variants"
+    if not d.exists():
+        return {}
+    dim = bioclip()["meta"]["dim"]
+    return {p.stem: np.fromfile(p, dtype="<f2").astype(np.float32).reshape(-1, dim) for p in sorted(d.glob("*.bin"))}
 
 
 SPECIES_RANKS = {"SPECIES", "SUBSPECIES", "VARIETY", "FORM"}
@@ -319,14 +337,19 @@ def main():
         loaded = [x for x in ex.map(load, jobs) if x[1] is not None]
 
     old_rows, bio_rows, bio_time = [], [], []
+    variants = text_variants() if has_bio else {}
+    variant_rows = defaultdict(list)
     for (group, sid, url), img in loaded:
         if group != "new to BioCLIP":
             old_rows.append(score(rank(img), sid, group, url, "current"))
         if has_bio:
             t0 = time.time()
-            ranked = bioclip_rank(img)
+            embs = bioclip_embed(img)
+            ranked = bioclip_rank(embs)
             bio_time.append(time.time() - t0)
             bio_rows.append(score(ranked, sid, group, url, "bioclip"))
+            for style, text in variants.items():
+                variant_rows[style].append(score(bioclip_rank(embs, text), sid, group, url, style))
 
     groups = [g for g in pools if g != "new to BioCLIP"]
     lines = ["## Specidex accuracy test", "",
@@ -336,6 +359,17 @@ def main():
         lines += table(f"BioCLIP ({len(bioclip()['meta']['ids'])} species)", bio_rows, list(pools))
         lines += [f"BioCLIP time per photo on the test machine (3 zoom levels): "
                   f"{1000 * np.median(bio_time):.0f} ms median", ""]
+        if variant_rows:
+            lines += ["### BioCLIP description styles (all photos)", "",
+                      "| Style | right | group-right | not-sure | wrong (any) | Top guess right | In top 3 |",
+                      "|---|---|---|---|---|---|---|"]
+            for style, rs in variant_rows.items():
+                c = Counter(r["outcome"] for r in rs)
+                n = max(1, len(rs))
+                lines.append(f"| {style} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
+                             f"{100*c['not-sure']/n:.0f}% | {100*(c['wrong']+c['group-wrong'])/n:.0f}% | "
+                             f"{100*sum(r['top1_right'] for r in rs)/n:.0f}% | {100*sum(r['top3_right'] for r in rs)/n:.0f}% |")
+            lines.append("")
 
     rows = bio_rows or old_rows
     lines += ["### Confidence settings (" + ("BioCLIP" if bio_rows else "current") + ")", "",

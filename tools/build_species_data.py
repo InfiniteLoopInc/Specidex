@@ -213,6 +213,19 @@ def gbif_count(key):
     return d.get("count") if d else None
 
 
+MIN_COUNTRY_RECORDS = 3  # ignore countries with only a stray record or two (vagrants, mislabels)
+
+
+def gbif_countries(key):
+    """ISO country codes where the species has been observed in the wild."""
+    d = get_json(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&facet=country"
+                 "&facetLimit=300&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT")
+    if not d:
+        return None
+    counts = (d.get("facets") or [{}])[0].get("counts", [])
+    return sorted(c["name"] for c in counts if c.get("count", 0) >= MIN_COUNTRY_RECORDS and len(c.get("name", "")) == 2)
+
+
 def gbif_iucn(key):
     d = get_json(f"https://api.gbif.org/v1/species/{key}/iucnRedListCategory")
     return d.get("code") if d else None
@@ -317,11 +330,13 @@ def lookup(item):
         rank, cls, order, family, grp = OVERRIDES[name]
         m = dict(m or {}, rank=rank, kingdom="Animalia", **{"class": cls}, order=order, family=family)
         group_hint = grp
-    occ = iucn = vern = None
+    occ = iucn = vern = countries = None
     if m and m.get("key"):
         occ = gbif_count(m["key"])
         iucn = gbif_iucn(m["key"])
         vern = gbif_vernacular(m["key"])
+        if m.get("rank") in ("SPECIES", "SUBSPECIES", "VARIETY", "FORM"):
+            countries = gbif_countries(m["key"])
     # Homonyms: look these up on Wikipedia by their common name ("Dragonfly").
     w = wiki_summary(common_hint if name in OVERRIDES and common_hint else name)
     summary = None
@@ -355,6 +370,7 @@ def lookup(item):
         "family": (m or {}).get("family"),
         "occ": occ,
         "iucn": iucn,
+        "countries": countries,
         "summary": summary,
     }
 
@@ -476,6 +492,9 @@ def main():
     for s in species.values():
         groups[s["group"]] = groups.get(s["group"], 0) + 1
     print("  " + ", ".join(f"{g} {n}" for g, n in sorted(groups.items(), key=lambda x: -x[1])))
+    with_c = [s for s in species.values() if s.get("countries")]
+    print(f"  {len(with_c)} species with country data, "
+          f"{len({c for s in with_c for c in s['countries']})} countries")
     no_occ = sum(1 for s in species.values() if not s["occ"])
     print(f"  {no_occ} without GBIF record counts")
     if len(species) < 100:

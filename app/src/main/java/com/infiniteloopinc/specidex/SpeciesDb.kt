@@ -18,6 +18,8 @@ data class Species(
     val rarity: Rarity,
     val summary: String,
     val fact: String? = null,
+    /** ISO country codes with wild sightings (from GBIF). */
+    val countries: List<String> = emptyList(),
 )
 
 data class LabelRef(val speciesId: String, val variant: String?)
@@ -28,6 +30,16 @@ class SpeciesDb(
     val species: Map<String, Species>,
     private val familyFacts: Map<String, String> = emptyMap(),
 ) {
+    /** Catchable species (exact species, not broad groups) for each country code. */
+    val byCountry: Map<String, List<Species>> by lazy {
+        val m = HashMap<String, MutableList<Species>>()
+        for (sp in species.values) {
+            if (!Classifier.isSpecies(sp)) continue
+            for (c in sp.countries) m.getOrPut(c) { ArrayList() } += sp
+        }
+        m
+    }
+
     /** The species' own fun fact, or one shared by its whole family (second value true). */
     fun funFact(sp: Species): Pair<String, Boolean>? =
         sp.fact?.let { it to false } ?: sp.family?.let { f -> familyFacts[f]?.let { it to true } }
@@ -95,6 +107,7 @@ class SpeciesDb(
                     rarity = Rarity.fromTier(o.optInt("rarity", 1)),
                     summary = o.str("summary") ?: "",
                     fact = o.str("fact"),
+                    countries = o.optJSONArray("countries")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
                 )
             }
 

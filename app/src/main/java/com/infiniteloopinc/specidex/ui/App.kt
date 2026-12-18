@@ -3,6 +3,15 @@
 package com.infiniteloopinc.specidex.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.draw.alpha
+import java.util.Locale
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
@@ -103,6 +112,7 @@ private sealed interface Screen {
     data class Card(val catchId: String, val fresh: Boolean) : Screen
     data object Unidentified : Screen
     data class Pending(val id: String) : Screen
+    data class Preview(val speciesId: String) : Screen
 }
 
 @Composable
@@ -147,7 +157,14 @@ fun SpecidexApp() {
             Screen.Home -> HomeScreen(
                 store, engine, openCamera,
                 onUnidentified = { screen = Screen.Unidentified },
+                onPreview = { screen = Screen.Preview(it) },
             ) { screen = Screen.Card(it.id, false) }
+            is Screen.Preview -> {
+                val e = engine
+                val sp = e?.db?.get(s.speciesId)
+                if (e == null || sp == null) LaunchedEffect(Unit) { screen = Screen.Home }
+                else PreviewScreen(sp, e, onBack = { screen = Screen.Home })
+            }
             Screen.Unidentified -> UnidentifiedScreen(
                 store,
                 onBack = { screen = Screen.Home },
@@ -188,13 +205,21 @@ fun SpecidexApp() {
 
 // ------------------------------------------------------------------ Home / collection
 
-private enum class GroupFilter(val label: String, val groups: Set<String>?) {
-    ALL("All", null),
-    BUGS("Bugs", setOf("insect", "arachnid")),
-    BIRDS("Birds", setOf("bird")),
-    PLANTS("Plants", setOf("plant", "fungus")),
-    ANIMALS("Animals", setOf("mammal", "reptile", "amphibian", "fish", "crustacean", "mollusc", "other")),
+private enum class GroupFilter(val label: String, val emoji: String, val groups: Set<String>?) {
+    ALL("All", "✨", null),
+    BUGS("Bugs & spiders", "🐞", setOf("insect", "arachnid")),
+    BIRDS("Birds", "🐦", setOf("bird")),
+    PLANTS("Plants", "🌿", setOf("plant")),
+    FUNGI("Fungi", "🍄", setOf("fungus")),
+    ANIMALS("Other animals", "🦊", setOf("mammal", "reptile", "amphibian", "fish", "crustacean", "mollusc", "other")),
 }
+
+/** Flag emoji for an ISO country code, e.g. "PT" -> 🇵🇹. */
+private fun flag(code: String): String =
+    code.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+
+@Suppress("DEPRECATION")
+private fun countryName(code: String): String = Locale("", code).displayCountry.ifBlank { code }
 
 @Composable
 private fun HomeScreen(
@@ -202,15 +227,35 @@ private fun HomeScreen(
     engine: Engine?,
     onCamera: () -> Unit,
     onUnidentified: () -> Unit,
+    onPreview: (String) -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
-    var filter by rememberSaveable { mutableStateOf(GroupFilter.ALL) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("specidex", Context.MODE_PRIVATE) }
+    var filter by remember {
+        mutableStateOf(runCatching { GroupFilter.valueOf(prefs.getString("group", null) ?: "ALL") }.getOrDefault(GroupFilter.ALL))
+    }
+    var country by remember { mutableStateOf(prefs.getString("country", null)) }
+    var groupMenu by remember { mutableStateOf(false) }
+    var pickCountry by remember { mutableStateOf(false) }
+
     val db = engine?.db
-    val all = store.bestPerSpecies()
-    val found = all.count { !it.speciesId.startsWith("taxon:") } // exact species only
-    val shown = all.filter { c ->
-        val g = db?.get(c.speciesId)?.group ?: "other"
-        filter.groups == null || g in filter.groups!!
+    val best = remember(store.catches) { store.bestPerSpecies() }
+    val caughtById = remember(best) { best.associateBy { it.speciesId } }
+    val found = best.count { !it.speciesId.startsWith("taxon:") } // exact species only
+    val catchableTotal = remember(db) { db?.species?.values?.count { Classifier.isSpecies(it) } ?: 0 }
+    fun inGroup(sp: Species?) = filter.groups == null || (sp?.group ?: "other") in filter.groups!!
+
+    // Worldwide: your catches. A country: every catchable species there, caught ones first.
+    val countrySpecies = remember(db, country, filter) {
+        val c = country
+        if (db == null || c == null) null else db.byCountry[c].orEmpty().filter { inGroup(it) }
+    }
+    val dexItems: List<Pair<Species?, Catch?>> = remember(countrySpecies, best, filter, db) {
+        countrySpecies?.sortedWith(
+            compareBy<Species>({ it.id !in caughtById }, { it.rarity.ordinal }, { it.common })
+        )?.map { it to caughtById[it.id] }
+            ?: best.map { db?.get(it.speciesId) to it }.filter { inGroup(it.first) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -225,15 +270,20 @@ private fun HomeScreen(
                 Stat("${store.catches.size}", "photos")
             }
             if (db != null && db.species.isNotEmpty()) {
+                val (got, total, where) = if (countrySpecies != null) {
+                    Triple(countrySpecies.count { it.id in caughtById }, countrySpecies.size, "in ${countryName(country!!)}")
+                } else {
+                    Triple(found, catchableTotal.coerceAtLeast(found), "worldwide")
+                }
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
-                    progress = { found.toFloat() / db.species.size },
+                    progress = { if (total == 0) 0f else got.toFloat() / total },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                     color = MaterialTheme.colorScheme.secondary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 Text(
-                    "$found of ${db.species.size} species found",
+                    "$got of $total " + (if (filter == GroupFilter.ALL) "species" else filter.label.lowercase()) + " found $where",
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -253,18 +303,36 @@ private fun HomeScreen(
                     Text("${store.pending.size} waiting  ›", color = Muted, fontSize = 13.sp)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupFilter.entries.forEach { f ->
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { filter = f },
-                        label = { Text(f.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
+                    OutlinedButton(onClick = { groupMenu = true }, shape = RoundedCornerShape(12.dp)) {
+                        Text("${filter.emoji}  ${filter.label}  ▾", maxLines = 1)
+                    }
+                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                        GroupFilter.entries.forEach { f ->
+                            DropdownMenuItem(
+                                text = { Text("${f.emoji}  ${f.label}", fontWeight = if (f == filter) FontWeight.Bold else null) },
+                                onClick = {
+                                    filter = f
+                                    prefs.edit().putString("group", f.name).apply()
+                                    groupMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { pickCountry = true },
+                    enabled = db != null,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        country?.let { "${flag(it)}  ${countryName(it)}" } ?: "🌍  Worldwide",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
+                    Text("  ▾")
                 }
             }
         }
@@ -275,10 +343,14 @@ private fun HomeScreen(
                 engine.db.species.isEmpty() -> Centered {
                     Text("Species data is missing from this build.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
-                shown.isEmpty() -> Centered {
+                dexItems.isEmpty() -> Centered {
                     Text("🔍", fontSize = 48.sp)
                     Text(
-                        if (all.isEmpty()) "Take a photo of an animal, bug or plant\nto catch your first species." else "Nothing in this group yet.",
+                        when {
+                            country != null -> "No species of this type recorded here."
+                            best.isEmpty() -> "Take a photo of an animal, bug or plant\nto catch your first species."
+                            else -> "Nothing in this group yet."
+                        },
                         color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)
                     )
                 }
@@ -288,9 +360,11 @@ private fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(shown, key = { it.id }) { c ->
-                        val sp = engine.db[c.speciesId]
-                        if (sp != null) MiniCard(c, sp.common, sp.rarity) { onOpen(c) }
+                    items(dexItems, key = { (sp, c) -> c?.id ?: sp!!.id }) { (sp, c) ->
+                        when {
+                            c != null && sp != null -> MiniCard(c, sp.common, sp.rarity) { onOpen(c) }
+                            sp != null -> LockedCard(sp) { onPreview(sp.id) }
+                        }
                     }
                 }
             }
@@ -306,6 +380,170 @@ private fun HomeScreen(
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(16.dp),
             ) { Text("📷  Catch", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+
+    if (pickCountry && db != null) {
+        CountryPicker(
+            db = db,
+            caught = caughtById.keys,
+            onPick = { code ->
+                country = code
+                prefs.edit().putString("country", code).apply()
+                pickCountry = false
+            },
+            onDismiss = { pickCountry = false },
+        )
+    }
+}
+
+@Composable
+private fun CountryPicker(db: SpeciesDb, caught: Set<String>, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val countries = remember(db) {
+        db.byCountry.entries
+            .filter { it.value.size >= 20 } // skip places with almost no data
+            .map { Triple(it.key, countryName(it.key), it.value) }
+            .sortedBy { it.second }
+    }
+    val shown = countries.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Choose a country") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search countries") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    if (query.isBlank()) {
+                        item(key = "world") { CountryRow("🌍", "Worldwide", "your catches") { onPick(null) } }
+                    }
+                    items(shown, key = { it.first }) { (code, name, list) ->
+                        CountryRow(flag(code), name, "${list.count { it.id in caught }} / ${list.size}") { onPick(code) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun CountryRow(flag: String, name: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(flag, fontSize = 20.sp)
+        Spacer(Modifier.width(10.dp))
+        Text(name, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        Text(detail, fontSize = 12.sp, color = Muted)
+    }
+}
+
+/** A species you haven't caught yet: name and rarity, no photo. */
+@Composable
+private fun LockedCard(sp: Species, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .clip(shape)
+            .background(CardBg.copy(alpha = 0.55f))
+            .border(1.dp, sp.rarity.color.copy(alpha = 0.45f), shape)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF162024)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(emojiOf(sp), fontSize = 34.sp, modifier = Modifier.alpha(0.3f))
+        }
+        Text(
+            sp.common,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = Muted,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        Box(Modifier.fillMaxWidth().height(3.dp).background(sp.rarity.color.copy(alpha = 0.45f)))
+    }
+}
+
+/** Info for a species you haven't caught yet. */
+@Composable
+private fun PreviewScreen(sp: Species, engine: Engine, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopRow(onBack, "Not caught yet")
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(CardBg)
+                    .border(2.dp, sp.rarity.color.copy(alpha = 0.6f), shape)
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RarityBadge(sp.rarity)
+                    Spacer(Modifier.weight(1f))
+                    Text("★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF162024)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(emojiOf(sp), fontSize = 64.sp, modifier = Modifier.alpha(0.35f))
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
+                Text(sp.sci, fontStyle = FontStyle.Italic, color = Muted)
+                kindLine(sp)?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp)) }
+                Spacer(Modifier.height(10.dp))
+                iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
+                if (sp.countries.isNotEmpty()) InfoLine("Seen in", "${sp.countries.size} countries")
+                FunFactBox(engine.db, sp)
+                Spacer(Modifier.height(10.dp))
+                Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
+            }
+            Text(
+                "Take a photo of one to add it to your Specidex.",
+                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(vertical = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FunFactBox(db: SpeciesDb, sp: Species) {
+    db.funFact(sp)?.let { (fact, wholeFamily) ->
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f))
+                .padding(12.dp)
+        ) {
+            Text(
+                if (wholeFamily) "💡  Fun fact about the ${sp.family} family" else "💡  Fun fact",
+                fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(fact, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
         }
     }
 }
@@ -717,23 +955,7 @@ private fun CardScreen(
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 sp.occ?.let { InfoLine("Recorded sightings", "%,d".format(it)) }
 
-                engine.db.funFact(sp)?.let { (fact, wholeFamily) ->
-                    Spacer(Modifier.height(12.dp))
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f))
-                            .padding(12.dp)
-                    ) {
-                        Text(
-                            if (wholeFamily) "💡  Fun fact about the ${sp.family} family" else "💡  Fun fact",
-                            fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(fact, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
-                    }
-                }
+                FunFactBox(engine.db, sp)
 
                 Spacer(Modifier.height(10.dp))
                 Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)

@@ -31,7 +31,7 @@ UA = "Specidex-accuracy-test/1.0 (https://github.com/InfiniteLoopInc/specidex)"
 
 # --- keep in sync with Classifier.kt -------------------------------------------
 ZOOMS = [1.0, 0.7, 0.45]
-MIN_CONFIDENCE = 0.45
+MIN_CONFIDENCE = 0.5
 MIN_LEAD = 1.6
 CUTOFF = 0.15
 GATES = {"birds": (["bird"], 0.02), "insects": (["insect"], 0.05), "plants": (["none"], 0.2)}

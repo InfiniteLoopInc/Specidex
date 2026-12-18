@@ -29,14 +29,21 @@ jobs:
           python-version: "3.12"
 
       # 1. Offline identification models (cached between builds)
-      - name: Cache models
-        uses: actions/cache@v4
+      - name: Restore models
+        uses: actions/cache/restore@v4
         with:
           path: app/src/main/assets/models
           key: models-${{ hashFiles('tools/fetch_models.py') }}
 
       - name: Download models
         run: python tools/fetch_models.py
+
+      - name: Save models
+        uses: actions/cache/save@v4
+        continue-on-error: true  # already saved by an earlier run
+        with:
+          path: app/src/main/assets/models
+          key: models-${{ hashFiles('tools/fetch_models.py') }}
 
       # 2. Species facts + rarity (GBIF, IUCN, Wikipedia), baked into the app
       - name: Restore species lookups
@@ -57,7 +64,33 @@ jobs:
           path: tools/.cache
           key: species-${{ github.run_id }}
 
-      # 3. The app
+      # 3. BioCLIP, the main identification model
+      - name: Install BioCLIP tools
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install open_clip_torch onnx onnxruntime onnxscript pillow numpy
+
+      - name: Restore BioCLIP export
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/.bioclip_cache
+          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
+          restore-keys: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-
+
+      - name: Export BioCLIP
+        run: python tools/bioclip_export.py
+
+      - name: Save BioCLIP export
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.bioclip_cache
+          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
+
+      # The older TFLite models are only needed for their labels when BioCLIP is in the app.
+      - name: Leave TFLite models out of the APK
+        run: rm -f app/src/main/assets/models/*.tflite
+
+      # 4. The app
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
@@ -75,7 +108,7 @@ jobs:
           name: Specidex-${{ github.run_number }}
           path: Specidex.apk
 
-      # 4. Publish to the Releases page so the phone can download it directly
+      # 5. Publish to the Releases page so the phone can download it directly
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:

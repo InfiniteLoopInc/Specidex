@@ -52,7 +52,7 @@ def prompts(sid, s):
 
 
 # Which description style the app uses; the accuracy test compares all of them.
-TEXT_STYLE = os.environ.get("BIOCLIP_TEXT", "ensemble")
+TEXT_STYLE = os.environ.get("BIOCLIP_TEXT", "mixed")
 
 
 class Visual(torch.nn.Module):

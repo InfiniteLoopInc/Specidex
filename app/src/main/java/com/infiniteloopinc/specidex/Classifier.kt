@@ -55,8 +55,17 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     private val models = LinkedHashMap<String, Model>()
     val loadedModels: Set<String> get() = models.keys
 
+    /** BioCLIP, when this build includes it; otherwise the older TFLite models are used. */
+    private val bio: BioClip? = try {
+        BioClip.load(context)
+    } catch (e: Throwable) {
+        android.util.Log.e("Specidex", "BioCLIP failed to load", e)
+        null
+    }
+    val usesBioClip: Boolean get() = bio != null
+
     init {
-        val files = context.assets.list("models")?.toSet() ?: emptySet()
+        val files = if (bio != null) emptySet() else context.assets.list("models")?.toSet() ?: emptySet()
         for (name in listOf("birds", "insects", "plants", "general")) {
             val labels = db.models[name] ?: continue
             if ("$name.tflite" !in files) continue
@@ -127,6 +136,17 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         // Look at the photo at three zoom levels and average: small subjects
         // (a moth on a wall) are recognised much better when zoomed in.
         val crops = ZOOMS.map { shrink(centerCrop(bitmap, it), 224) }
+        bio?.let { b ->
+            val probs = b.probabilities(crops)
+            crops.forEach { if (it !== bitmap) it.recycle() }
+            val ranked = ArrayList<Candidate>()
+            for (row in probs.indices.sortedByDescending { probs[it] }.take(30)) {
+                val sp = db[b.id(row)] ?: continue // also skips the "_none:" non-organism rows
+                ranked += Candidate(sp, null, probs[row])
+            }
+            val topScore = ranked.firstOrNull()?.score ?: return emptyList()
+            return ranked.filter { it.score >= topScore * 0.15f }.take(6)
+        }
         fun avgScores(m: Model): FloatArray {
             val acc = FloatArray(m.outSize)
             for (c in crops) {
@@ -257,6 +277,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     override fun close() {
+        bio?.close()
         models.values.forEach { it.interpreter.close() }
         models.clear()
     }
@@ -274,7 +295,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         }
 
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
-        private const val MIN_CONFIDENCE = 0.45f
+        private const val MIN_CONFIDENCE = 0.5f
         private const val MIN_LEAD = 1.6f
 
         private fun mapAsset(context: Context, path: String): MappedByteBuffer {

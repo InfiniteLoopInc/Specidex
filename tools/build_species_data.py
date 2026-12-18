@@ -200,7 +200,26 @@ def wiki_summary(name):
     d = get_json(f"https://en.wikipedia.org/api/rest_v1/page/summary/{q(name.replace(' ', '_'))}")
     if not d or d.get("type") != "standard":
         return None
-    return {"title": d.get("title"), "extract": d.get("extract") or ""}
+    return {"title": d.get("title") or "", "extract": d.get("extract") or "",
+            "description": d.get("description") or ""}
+
+
+def wiki_is_about(name, w):
+    """True if the Wikipedia page we were redirected to is about this taxon,
+    not its genus/family or a different species. (Summaries drop the
+    scientific name in parentheses, so we judge by the page title.)"""
+    title = re.sub(r"\s*\(.*\)$", "", w["title"]).strip()
+    if title.lower() == name.lower():
+        return True
+    words = name.split()
+    if len(words) >= 2:
+        if title.lower() == words[0].lower():          # genus page
+            return False
+        if "×" in name:                                 # hybrids: only exact pages
+            return False
+        if re.search(r"\b(genus|family|subfamily|order|tribe)\b", w["description"].lower()):
+            return False
+    return True
 
 
 def group_of(m, fallback):
@@ -233,13 +252,11 @@ def lookup(item):
     w = wiki_summary(name)
     summary = None
     wiki_common = None
-    if w and w["extract"]:
-        low = w["extract"].lower()
-        if name.lower() in low or (m and m.get("canonical") and m["canonical"].lower() in low):
-            summary = w["extract"]
-            t = w["title"] or ""
-            if t.lower() != name.lower() and not re.match(r"^[A-Z][a-z]+ [a-z]+$", t):
-                wiki_common = re.sub(r"\s*\(.*\)$", "", t)
+    if w and w["extract"] and wiki_is_about(name, w):
+        summary = w["extract"]
+        t = re.sub(r"\s*\(.*\)$", "", w["title"]).strip()
+        if t.lower() != name.lower():
+            wiki_common = t
     common = COMMON_OVERRIDE.get(name) or common_hint or wiki_common or vern or name
     common = common[0].upper() + common[1:]
     if summary and len(summary) > 700:

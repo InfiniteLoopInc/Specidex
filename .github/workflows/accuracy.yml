@@ -14,11 +14,14 @@ on:
       seed:
         description: Random seed (change it to test different species)
         default: "7"
+      new_species:
+        description: Extra species only BioCLIP knows (flies, spiders, fungi…)
+        default: "60"
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -45,8 +48,34 @@ jobs:
       - name: Build species data
         run: python tools/build_species_data.py
 
+      # Saved even if a later step fails, so finished lookups are never repeated.
+      - name: Save species lookups
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}
+
       - name: Install test dependencies
-        run: pip install ai-edge-litert numpy pillow
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install ai-edge-litert numpy pillow open_clip_torch onnx onnxruntime onnxscript
+
+      - name: Restore BioCLIP export
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/.bioclip_cache
+          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
+          restore-keys: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-
+
+      - name: Export BioCLIP
+        run: python tools/bioclip_export.py
+
+      - name: Save BioCLIP export
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.bioclip_cache
+          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
 
       - name: Run accuracy test
         run: >
@@ -54,6 +83,7 @@ jobs:
           --per-group ${{ inputs.per_group }}
           --photos ${{ inputs.photos }}
           --seed ${{ inputs.seed }}
+          --new ${{ inputs.new_species }}
 
       - uses: actions/upload-artifact@v4
         if: always()

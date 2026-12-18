@@ -118,6 +118,48 @@ def rank(img, naive=False):
     return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
 
 
+# --- BioCLIP (keep in sync with BioClip.kt) ----------------------------------------
+BIO = None
+
+
+def bioclip(path="visual_int8.onnx"):
+    global BIO
+    if BIO is None:
+        import onnxruntime as ort
+        d = ASSETS / "bioclip"
+        meta = json.loads((d / "meta.json").read_text())
+        text = np.fromfile(d / "text_f16.bin", dtype="<f2").astype(np.float32).reshape(len(meta["ids"]), meta["dim"])
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = 2
+        BIO = {"meta": meta, "text": text, "sess": ort.InferenceSession(str(d / path), so)}
+    return BIO
+
+
+def bioclip_rank(img):
+    b = bioclip()
+    meta = b["meta"]
+    mean = np.array(meta["mean"], np.float32)
+    std = np.array(meta["std"], np.float32)
+    probs = 0
+    for c in crops(img):
+        x = np.asarray(c.resize((meta["size"],) * 2, Image.BICUBIC), np.float32) / 255.0
+        x = ((x - mean) / std).transpose(2, 0, 1)[None]
+        e = b["sess"].run(None, {"pixels": x})[0][0]
+        logits = meta["logit_scale"] * (b["text"] @ e)
+        p = np.exp(logits - logits.max())
+        probs = probs + p / p.sum() / len(ZOOMS)
+    ranked = []
+    for i in np.argsort(-probs)[:30]:
+        sid = meta["ids"][i]
+        if sid.startswith("_none:") or sid not in SP:
+            continue
+        ranked.append((sid, float(probs[i])))
+    if not ranked:
+        return []
+    top = ranked[0][1]
+    return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
+
+
 SPECIES_RANKS = {"SPECIES", "SUBSPECIES", "VARIETY", "FORM"}
 
 
@@ -216,14 +258,49 @@ def sample_species(per_group, seed):
     return pools
 
 
+def table(title, rows, groups):
+    order = ["right", "group-right", "not-sure", "group-wrong", "wrong"]
+    lines = [f"### {title}", "",
+             "| Group | Photos | " + " | ".join(order) + " | Top guess right | In top 3 |",
+             "|---|---|" + "---|" * len(order) + "---|---|"]
+    for g in groups + ["ALL"]:
+        rs = [r for r in rows if g == "ALL" or r["group"] == g]
+        if not rs:
+            continue
+        c = Counter(r["outcome"] for r in rs)
+        pct = lambda n: f"{100 * n / len(rs):.0f}%"  # noqa: E731
+        lines.append(f"| {g} | {len(rs)} | " + " | ".join(pct(c[o]) for o in order)
+                     + f" | {pct(sum(r['top1_right'] for r in rs))} | {pct(sum(r['top3_right'] for r in rs))} |")
+    return lines + [""]
+
+
+def score(ranked, sid, group, url, label):
+    kind, ans = decide(ranked)
+    return {
+        "pipeline": label, "group": group, "species": sid, "common": SP[sid]["common"], "url": url,
+        "outcome": outcome(kind, ans, sid),
+        "answer": SP[ans]["common"] if kind == "exact" else ans,
+        "top1_right": bool(ranked) and ranked[0][0] == sid,
+        "top3_right": sid in [r for r, _ in ranked[:3]],
+        "ranked": [[r, round(v, 4)] for r, v in ranked],
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-group", type=int, default=50)
     ap.add_argument("--photos", type=int, default=2)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--new", type=int, default=60, help="extra species only BioCLIP knows")
     args = ap.parse_args()
+    has_bio = (ASSETS / "bioclip" / "meta.json").exists()
 
     pools = sample_species(args.per_group, args.seed)
+    if has_bio and args.new:
+        known = {ref(m, i) for m in MODELS for i in range(len(DB["models"][m]))}
+        bio_ids = set(bioclip()["meta"]["ids"])
+        extra = sorted(r for r in bio_ids if r in SP and r not in known and SP[r].get("inat"))
+        pools["new to BioCLIP"] = random.Random(args.seed).sample(extra, min(args.new, len(extra)))
     jobs = []
     for group, ids in pools.items():
         for sid in ids:
@@ -241,36 +318,27 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         loaded = [x for x in ex.map(load, jobs) if x[1] is not None]
 
-    rows = []
+    old_rows, bio_rows, bio_time = [], [], []
     for (group, sid, url), img in loaded:
-        kind, ans, ranked = identify(img)
-        nkind, nans, _ = identify(img, naive=True)
-        truth = SP[sid]
-        oc = outcome(kind, ans, sid)
-        top1 = ranked[0][0] if ranked else None
-        rows.append({
-            "group": group, "species": sid, "common": truth["common"], "url": url,
-            "outcome": oc, "answer": SP[ans]["common"] if kind == "exact" else ans,
-            "ranked": [[r, round(v, 4)] for r, v in ranked],
-            "top1_right": top1 == sid, "top3_right": sid in [r for r, _ in ranked[:3]],
-            "naive_right": nkind == "exact" and nans == sid,
-        })
+        if group != "new to BioCLIP":
+            old_rows.append(score(rank(img), sid, group, url, "current"))
+        if has_bio:
+            t0 = time.time()
+            ranked = bioclip_rank(img)
+            bio_time.append(time.time() - t0)
+            bio_rows.append(score(ranked, sid, group, url, "bioclip"))
 
-    order = ["right", "group-right", "not-sure", "group-wrong", "wrong"]
+    groups = [g for g in pools if g != "new to BioCLIP"]
     lines = ["## Specidex accuracy test", "",
-             f"{len(rows)} research-grade iNaturalist photos, {args.photos} per species, seed {args.seed}.", "",
-             "| Group | Photos | " + " | ".join(order) + " | Top guess right | In top 3 |",
-             "|---|---|" + "---|" * len(order) + "---|---|"]
-    for g in list(pools) + ["ALL"]:
-        rs = [r for r in rows if g == "ALL" or r["group"] == g]
-        if not rs:
-            continue
-        c = Counter(r["outcome"] for r in rs)
-        pct = lambda n: f"{100 * n / len(rs):.0f}%"  # noqa: E731
-        lines.append(f"| {g} | {len(rs)} | " + " | ".join(pct(c[o]) for o in order)
-                     + f" | {pct(sum(r['top1_right'] for r in rs))} | {pct(sum(r['top3_right'] for r in rs))} |")
-    # Try other confidence settings on the same photos.
-    lines += ["", "### Confidence settings", "",
+             f"{len(loaded)} research-grade iNaturalist photos, {args.photos} per species, seed {args.seed}.", ""]
+    lines += table("Current models (TFLite)", old_rows, groups)
+    if has_bio:
+        lines += table(f"BioCLIP ({len(bioclip()['meta']['ids'])} species)", bio_rows, list(pools))
+        lines += [f"BioCLIP time per photo on the test machine (3 zoom levels): "
+                  f"{1000 * np.median(bio_time):.0f} ms median", ""]
+
+    rows = bio_rows or old_rows
+    lines += ["### Confidence settings (" + ("BioCLIP" if bio_rows else "current") + ")", "",
               "| min confidence | min lead | right | group-right | not-sure | wrong (any) |", "|---|---|---|---|---|---|"]
     for mc in (0.3, 0.35, 0.4, 0.45, 0.5, 0.6):
         for ml in (1.2, 1.6, 2.0, 3.0):
@@ -279,15 +347,13 @@ def main():
             mark = " ←" if (mc, ml) == (MIN_CONFIDENCE, MIN_LEAD) else ""
             lines.append(f"| {mc} | {ml} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
                          f"{100*c['not-sure']/n:.0f}% | {100*(c['wrong']+c['group-wrong'])/n:.0f}%{mark} |")
-    lines += ["", f"Exact-and-right without antialiased resizing (old app behaviour): "
-              f"{100 * sum(r['naive_right'] for r in rows) / max(1, len(rows)):.0f}%", "",
-              "### Confident but wrong", ""]
+    lines += ["", "### Confident but wrong (" + ("BioCLIP" if bio_rows else "current") + ")", ""]
     for r in [r for r in rows if r["outcome"] == "wrong"][:40]:
         lines.append(f"- {r['common']} ({r['species']}) → said **{r['answer']}** [photo]({r['url']})")
     report = "\n".join(lines)
     print(report)
     Path("accuracy.md").write_text(report)
-    Path("accuracy.json").write_text(json.dumps(rows, indent=1))
+    Path("accuracy.json").write_text(json.dumps(old_rows + bio_rows, indent=1))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(report + "\n")

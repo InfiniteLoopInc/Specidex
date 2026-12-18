@@ -12,3 +12,5 @@ app/src/main/assets/models/
 app/src/main/assets/species.json
 tools/.cache/
 __pycache__/
+tools/.bioclip_cache/
+app/src/main/assets/bioclip/

@@ -39,6 +39,7 @@ COMMON_OVERRIDE = {"Canis lupus familiaris": "Dog", "Felis catus": "Cat"}
 CATS = {"tabby": "Tabby", "tiger cat": "Tiger cat", "persian": "Persian",
         "siamese": "Siamese", "egyptian cat": "Egyptian Mau"}
 TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+INAT_TOP = int(__import__("os").environ.get("INAT_TOP", "10000"))
 
 # Broad ImageNet labels that GBIF matches badly (homonyms such as the plant genus
 # Anisoptera, or ranks its backbone lacks): (rank, class, order, family, group).
@@ -264,10 +265,42 @@ def group_of(m, fallback):
     }.get(c, "mollusc" if p == "Mollusca" else "other")
 
 
+ICONIC = {
+    "Aves": ("bird", "Animalia"), "Insecta": ("insect", "Animalia"), "Plantae": ("plant", "Plantae"),
+    "Arachnida": ("arachnid", "Animalia"), "Mammalia": ("mammal", "Animalia"),
+    "Reptilia": ("reptile", "Animalia"), "Amphibia": ("amphibian", "Animalia"),
+    "Actinopterygii": ("fish", "Animalia"), "Mollusca": ("mollusc", "Animalia"),
+    "Fungi": ("fungus", "Fungi"), "Animalia": (None, "Animalia"),
+}
+
+
+def inat_top_species(limit):
+    """iNaturalist's most-observed species worldwide (research grade): the ones
+    people actually come across, from every group including flies and spiders."""
+    out = []
+    for page in range(1, limit // 500 + 1):
+        d = get_json("https://api.inaturalist.org/v1/observations/species_counts?"
+                     f"quality_grade=research&per_page=500&page={page}&locale=en")
+        time.sleep(1.0)  # iNaturalist asks for <= 1 request/second
+        if not d:
+            print(f"  iNaturalist page {page} failed")
+            continue
+        for r in d.get("results", []):
+            t = r.get("taxon") or {}
+            name = t.get("name") or ""
+            if t.get("rank") != "species" or "×" in name or len(name.split()) != 2:
+                continue
+            group, kingdom = ICONIC.get(t.get("iconic_taxon_name"), (None, None))
+            if not kingdom:
+                continue
+            common = t.get("preferred_common_name")
+            out.append((name, common[0].upper() + common[1:] if common else None, group, kingdom, r.get("count")))
+    return out
+
+
 def lookup(item):
-    name, common_hint, group_hint = item
-    # Labels without a group hint come from the general (ImageNet) model: all animals.
-    m = gbif_match(name, None if group_hint in ("bird", "insect", "plant") else "Animalia")
+    name, common_hint, group_hint, kingdom = item
+    m = gbif_match(name, kingdom)
     if name in OVERRIDES:
         rank, cls, order, family, grp = OVERRIDES[name]
         m = dict(m or {}, rank=rank, kingdom="Animalia", **{"class": cls}, order=order, family=family)
@@ -303,6 +336,8 @@ def lookup(item):
         "common": common,
         "group": group_of(m, group_hint),
         "rank": (m or {}).get("rank"),
+        "kingdom": (m or {}).get("kingdom"),
+        "phylum": (m or {}).get("phylum"),
         "class": (m or {}).get("class"),
         "order": (m or {}).get("order"),
         "family": (m or {}).get("family"),
@@ -366,11 +401,21 @@ def main():
         sys.exit(1)
     items = {}
     for model, lst in refs.items():
+        # Labels from the general (ImageNet) model are all animals; the AIY models'
+        # lookups stay unhinted so earlier cached results are reused.
+        kingdom = "Animalia" if model == "general" else None
         for r in lst:
             if r and r[0] not in items:
-                items[r[0]] = (r[0], r[2], r[3])
+                items[r[0]] = (r[0], r[2], r[3], kingdom)
             elif r and r[2] and not items[r[0]][1]:
-                items[r[0]] = (r[0], r[2], items[r[0]][2] or r[3])
+                items[r[0]] = (r[0], r[2], items[r[0]][2] or r[3], items[r[0]][3])
+    inat_counts = {}
+    top = inat_top_species(INAT_TOP)
+    for name, common, group, kingdom, count in top:
+        inat_counts[name] = count
+        if name not in items:
+            items[name] = (name, common, group, kingdom)
+    print(f"iNaturalist top species: {len(top)} ({sum(1 for n in inat_counts if n in items)} total in list)")
     print(f"Looking up {len(items)} species…")
     species = {}
     done = 0
@@ -382,6 +427,9 @@ def main():
                 print(f"  {done}/{len(items)}")
                 save_cache()
     save_cache()
+    for name, count in inat_counts.items():
+        if name in species:
+            species[name]["inat"] = count
     assign_rarity(species)
 
     models_out = {}

@@ -58,7 +58,7 @@ jobs:
 
       - name: Install test dependencies
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install ai-edge-litert numpy pillow open_clip_torch onnx onnxruntime onnxscript
 
       - name: Restore BioCLIP export

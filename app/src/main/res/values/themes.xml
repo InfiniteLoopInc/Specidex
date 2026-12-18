@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Specidex" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+    <color name="bg">#FF10171A</color>
+    <color name="ic_bg">#FF1B4332</color>
+</resources>

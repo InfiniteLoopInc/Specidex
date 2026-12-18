@@ -1,0 +1,269 @@
+# ImageNet label -> species for the "general" model (mammals, reptiles, amphibians, fish, others).
+# Columns: imagenet label <TAB> scientific name <TAB> common name (optional)
+# Labels not listed here are ignored. Dog breeds and domestic cats are handled in build_species_data.py.
+tench	Tinca tinca	Tench
+goldfish	Carassius auratus	Goldfish
+great white shark	Carcharodon carcharias	Great white shark
+tiger shark	Galeocerdo cuvier	Tiger shark
+hammerhead	Sphyrna	Hammerhead shark
+electric ray	Torpedo	Electric ray
+stingray	Dasyatidae	Stingray
+cock	Gallus gallus domesticus	Chicken
+hen	Gallus gallus domesticus	Chicken
+ostrich	Struthio camelus	Common ostrich
+brambling	Fringilla montifringilla	Brambling
+goldfinch	Carduelis carduelis	European goldfinch
+house finch	Haemorhous mexicanus	House finch
+junco	Junco hyemalis	Dark-eyed junco
+indigo bunting	Passerina cyanea	Indigo bunting
+robin	Turdus migratorius	American robin
+magpie	Pica pica	Eurasian magpie
+chickadee	Poecile atricapillus	Black-capped chickadee
+water ouzel	Cinclus cinclus	White-throated dipper
+kite	Milvus milvus	Red kite
+bald eagle	Haliaeetus leucocephalus	Bald eagle
+great grey owl	Strix nebulosa	Great grey owl
+european fire salamander	Salamandra salamandra	Fire salamander
+common newt	Lissotriton vulgaris	Smooth newt
+eft	Notophthalmus viridescens	Eastern newt
+spotted salamander	Ambystoma maculatum	Spotted salamander
+axolotl	Ambystoma mexicanum	Axolotl
+bullfrog	Lithobates catesbeianus	American bullfrog
+tree frog	Hylidae	Tree frog
+tailed frog	Ascaphus truei	Coastal tailed frog
+loggerhead	Caretta caretta	Loggerhead sea turtle
+leatherback turtle	Dermochelys coriacea	Leatherback sea turtle
+mud turtle	Kinosternon	Mud turtle
+terrapin	Malaclemys terrapin	Diamondback terrapin
+box turtle	Terrapene carolina	Common box turtle
+banded gecko	Coleonyx variegatus	Western banded gecko
+common iguana	Iguana iguana	Green iguana
+american chameleon	Anolis carolinensis	Green anole
+whiptail	Aspidoscelis	Whiptail lizard
+agama	Agama agama	Common agama
+frilled lizard	Chlamydosaurus kingii	Frilled lizard
+alligator lizard	Elgaria	Alligator lizard
+gila monster	Heloderma suspectum	Gila monster
+green lizard	Lacerta viridis	European green lizard
+african chameleon	Chamaeleo chamaeleon	Common chameleon
+komodo dragon	Varanus komodoensis	Komodo dragon
+african crocodile	Crocodylus niloticus	Nile crocodile
+american alligator	Alligator mississippiensis	American alligator
+thunder snake	Carphophis amoenus	Eastern worm snake
+ringneck snake	Diadophis punctatus	Ring-necked snake
+hognose snake	Heterodon platirhinos	Eastern hognose snake
+green snake	Opheodrys vernalis	Smooth green snake
+king snake	Lampropeltis getula	Eastern kingsnake
+garter snake	Thamnophis sirtalis	Common garter snake
+water snake	Nerodia sipedon	Northern water snake
+night snake	Hypsiglena torquata	Night snake
+boa constrictor	Boa constrictor	Boa constrictor
+rock python	Python sebae	African rock python
+indian cobra	Naja naja	Indian cobra
+green mamba	Dendroaspis angusticeps	Eastern green mamba
+horned viper	Cerastes cerastes	Desert horned viper
+diamondback	Crotalus adamanteus	Eastern diamondback rattlesnake
+sidewinder	Crotalus cerastes	Sidewinder
+harvestman	Opiliones	Harvestman
+scorpion	Scorpiones	Scorpion
+black and gold garden spider	Argiope aurantia	Yellow garden spider
+barn spider	Araneus cavaticus	Barn spider
+garden spider	Araneus diadematus	European garden spider
+black widow	Latrodectus mactans	Southern black widow
+tarantula	Theraphosidae	Tarantula
+wolf spider	Lycosidae	Wolf spider
+tick	Ixodida	Tick
+centipede	Chilopoda	Centipede
+black grouse	Lyrurus tetrix	Black grouse
+ptarmigan	Lagopus muta	Rock ptarmigan
+ruffed grouse	Bonasa umbellus	Ruffed grouse
+prairie chicken	Tympanuchus cupido	Greater prairie chicken
+peacock	Pavo cristatus	Indian peafowl
+quail	Coturnix coturnix	Common quail
+partridge	Perdix perdix	Grey partridge
+african grey	Psittacus erithacus	Grey parrot
+macaw	Ara	Macaw
+sulphur-crested cockatoo	Cacatua galerita	Sulphur-crested cockatoo
+lorikeet	Trichoglossus moluccanus	Rainbow lorikeet
+coucal	Centropus	Coucal
+bee eater	Merops apiaster	European bee-eater
+hornbill	Bucerotidae	Hornbill
+hummingbird	Trochilidae	Hummingbird
+jacamar	Galbulidae	Jacamar
+toucan	Ramphastos	Toucan
+drake	Anas platyrhynchos	Mallard
+red-breasted merganser	Mergus serrator	Red-breasted merganser
+goose	Anser anser	Greylag goose
+black swan	Cygnus atratus	Black swan
+tusker	Elephantidae	Elephant
+echidna	Tachyglossus aculeatus	Short-beaked echidna
+platypus	Ornithorhynchus anatinus	Platypus
+wallaby	Notamacropus	Wallaby
+koala	Phascolarctos cinereus	Koala
+wombat	Vombatus ursinus	Common wombat
+jellyfish	Scyphozoa	Jellyfish
+sea anemone	Actiniaria	Sea anemone
+flatworm	Platyhelminthes	Flatworm
+conch	Strombidae	Conch
+snail	Cornu aspersum	Garden snail
+slug	Arion	Roundback slug
+sea slug	Nudibranchia	Nudibranch
+chiton	Polyplacophora	Chiton
+chambered nautilus	Nautilus pompilius	Chambered nautilus
+dungeness crab	Metacarcinus magister	Dungeness crab
+rock crab	Cancer irroratus	Atlantic rock crab
+fiddler crab	Uca	Fiddler crab
+king crab	Paralithodes camtschaticus	Red king crab
+american lobster	Homarus americanus	American lobster
+spiny lobster	Palinuridae	Spiny lobster
+crayfish	Astacidea	Crayfish
+hermit crab	Paguroidea	Hermit crab
+isopod	Isopoda	Isopod
+white stork	Ciconia ciconia	White stork
+black stork	Ciconia nigra	Black stork
+spoonbill	Platalea	Spoonbill
+flamingo	Phoenicopterus	Flamingo
+little blue heron	Egretta caerulea	Little blue heron
+american egret	Ardea alba	Great egret
+bittern	Botaurus	Bittern
+crane	Gruidae	Crane
+limpkin	Aramus guarauna	Limpkin
+european gallinule	Porphyrio porphyrio	Western swamphen
+american coot	Fulica americana	American coot
+bustard	Otididae	Bustard
+ruddy turnstone	Arenaria interpres	Ruddy turnstone
+red-backed sandpiper	Calidris alpina	Dunlin
+redshank	Tringa totanus	Common redshank
+dowitcher	Limnodromus	Dowitcher
+oystercatcher	Haematopus	Oystercatcher
+pelican	Pelecanus	Pelican
+king penguin	Aptenodytes patagonicus	King penguin
+albatross	Diomedeidae	Albatross
+grey whale	Eschrichtius robustus	Gray whale
+killer whale	Orcinus orca	Orca
+dugong	Dugong dugon	Dugong
+sea lion	Otariidae	Sea lion
+timber wolf	Canis lupus	Grey wolf
+white wolf	Canis lupus	Grey wolf
+red wolf	Canis rufus	Red wolf
+coyote	Canis latrans	Coyote
+dingo	Canis lupus dingo	Dingo
+dhole	Cuon alpinus	Dhole
+african hunting dog	Lycaon pictus	African wild dog
+hyena	Hyaenidae	Hyena
+red fox	Vulpes vulpes	Red fox
+kit fox	Vulpes macrotis	Kit fox
+arctic fox	Vulpes lagopus	Arctic fox
+grey fox	Urocyon cinereoargenteus	Gray fox
+cougar	Puma concolor	Cougar
+lynx	Lynx	Lynx
+leopard	Panthera pardus	Leopard
+snow leopard	Panthera uncia	Snow leopard
+jaguar	Panthera onca	Jaguar
+lion	Panthera leo	Lion
+tiger	Panthera tigris	Tiger
+cheetah	Acinonyx jubatus	Cheetah
+brown bear	Ursus arctos	Brown bear
+american black bear	Ursus americanus	American black bear
+ice bear	Ursus maritimus	Polar bear
+sloth bear	Melursus ursinus	Sloth bear
+mongoose	Herpestidae	Mongoose
+meerkat	Suricata suricatta	Meerkat
+tiger beetle	Cicindelinae	Tiger beetle
+ladybug	Coccinellidae	Ladybird
+ground beetle	Carabidae	Ground beetle
+long-horned beetle	Cerambycidae	Longhorn beetle
+leaf beetle	Chrysomelidae	Leaf beetle
+dung beetle	Scarabaeinae	Dung beetle
+rhinoceros beetle	Dynastinae	Rhinoceros beetle
+weevil	Curculionidae	Weevil
+fly	Musca domestica	House fly
+bee	Apis mellifera	Western honey bee
+ant	Formicidae	Ant
+grasshopper	Caelifera	Grasshopper
+cricket	Gryllidae	Cricket
+walking stick	Phasmatodea	Stick insect
+cockroach	Blattodea	Cockroach
+mantis	Mantodea	Mantis
+cicada	Cicadidae	Cicada
+leafhopper	Cicadellidae	Leafhopper
+lacewing	Chrysopidae	Green lacewing
+dragonfly	Anisoptera	Dragonfly
+damselfly	Zygoptera	Damselfly
+admiral	Vanessa atalanta	Red admiral
+ringlet	Aphantopus hyperantus	Ringlet
+monarch	Danaus plexippus	Monarch butterfly
+cabbage butterfly	Pieris rapae	Small white
+sulphur butterfly	Colias	Sulphur butterfly
+lycaenid	Lycaenidae	Gossamer-winged butterfly
+starfish	Asteroidea	Starfish
+sea urchin	Echinoidea	Sea urchin
+sea cucumber	Holothuroidea	Sea cucumber
+wood rabbit	Sylvilagus floridanus	Eastern cottontail
+hare	Lepus	Hare
+angora	Oryctolagus cuniculus	Rabbit
+hamster	Mesocricetus auratus	Golden hamster
+porcupine	Erethizon dorsatum	North American porcupine
+fox squirrel	Sciurus niger	Fox squirrel
+marmot	Marmota	Marmot
+beaver	Castor	Beaver
+guinea pig	Cavia porcellus	Guinea pig
+sorrel	Equus caballus	Horse
+zebra	Equus quagga	Plains zebra
+hog	Sus scrofa domesticus	Domestic pig
+wild boar	Sus scrofa	Wild boar
+warthog	Phacochoerus africanus	Common warthog
+hippopotamus	Hippopotamus amphibius	Hippopotamus
+ox	Bos taurus	Cattle
+water buffalo	Bubalus bubalis	Water buffalo
+bison	Bison bison	American bison
+ram	Ovis aries	Sheep
+bighorn	Ovis canadensis	Bighorn sheep
+ibex	Capra ibex	Alpine ibex
+hartebeest	Alcelaphus buselaphus	Hartebeest
+impala	Aepyceros melampus	Impala
+gazelle	Gazella	Gazelle
+arabian camel	Camelus dromedarius	Dromedary
+llama	Lama glama	Llama
+weasel	Mustela	Weasel
+mink	Neogale vison	American mink
+polecat	Mustela putorius	European polecat
+black-footed ferret	Mustela nigripes	Black-footed ferret
+otter	Lutrinae	Otter
+skunk	Mephitis mephitis	Striped skunk
+badger	Meles meles	European badger
+armadillo	Dasypus novemcinctus	Nine-banded armadillo
+three-toed sloth	Bradypus	Three-toed sloth
+orangutan	Pongo	Orangutan
+gorilla	Gorilla	Gorilla
+chimpanzee	Pan troglodytes	Chimpanzee
+gibbon	Hylobatidae	Gibbon
+siamang	Symphalangus syndactylus	Siamang
+guenon	Cercopithecus	Guenon
+patas	Erythrocebus patas	Patas monkey
+baboon	Papio	Baboon
+macaque	Macaca	Macaque
+langur	Semnopithecus	Langur
+colobus	Colobus	Colobus
+proboscis monkey	Nasalis larvatus	Proboscis monkey
+marmoset	Callithrix	Marmoset
+capuchin	Cebus	Capuchin monkey
+howler monkey	Alouatta	Howler monkey
+titi	Plecturocebus	Titi monkey
+spider monkey	Ateles	Spider monkey
+squirrel monkey	Saimiri	Squirrel monkey
+madagascar cat	Lemur catta	Ring-tailed lemur
+indri	Indri indri	Indri
+indian elephant	Elephas maximus	Asian elephant
+african elephant	Loxodonta africana	African bush elephant
+lesser panda	Ailurus fulgens	Red panda
+giant panda	Ailuropoda melanoleuca	Giant panda
+barracouta	Thyrsites atun	Snoek
+eel	Anguilliformes	Eel
+coho	Oncorhynchus kisutch	Coho salmon
+rock beauty	Holacanthus tricolor	Rock beauty
+anemone fish	Amphiprion	Clownfish
+sturgeon	Acipenseridae	Sturgeon
+gar	Lepisosteidae	Gar
+lionfish	Pterois	Lionfish
+puffer	Tetraodontidae	Pufferfish

@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Build app/src/main/assets/species.json from the downloaded models' labels.
+
+For every species a model can recognise this looks up (online, at build time):
+  * GBIF: taxonomy, how many records exist (used for rarity), IUCN Red List status,
+    English common name
+  * Wikipedia: a short summary for the card
+
+Everything is baked into species.json so the app works fully offline.
+Responses are cached in tools/.cache/http.json so later builds are fast.
+"""
+import json
+import math
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODELS_DIR = ROOT / "app" / "src" / "main" / "assets" / "models"
+OUT = ROOT / "app" / "src" / "main" / "assets" / "species.json"
+CACHE = Path(__file__).resolve().parent / ".cache" / "http.json"
+TSV = Path(__file__).resolve().parent / "imagenet_animals.tsv"
+UA = "Specidex-build/1.0 (https://github.com/InfiniteLoopInc/specidex)"
+
+MODEL_GROUP = {"birds": "bird", "insects": "insect", "plants": "plant"}
+DOMESTIC = {
+    "Canis lupus familiaris", "Felis catus", "Gallus gallus domesticus", "Bos taurus",
+    "Ovis aries", "Equus caballus", "Sus scrofa domesticus", "Oryctolagus cuniculus",
+    "Cavia porcellus", "Mesocricetus auratus", "Carassius auratus", "Apis mellifera",
+    "Columba livia",
+}
+COMMON_OVERRIDE = {"Canis lupus familiaris": "Dog", "Felis catus": "Cat"}
+CATS = {"tabby": "Tabby", "tiger cat": "Tiger cat", "persian": "Persian",
+        "siamese": "Siamese", "egyptian cat": "Egyptian Mau"}
+TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+
+# ---------------------------------------------------------------- http + cache
+_cache = {}
+_lock = threading.Lock()
+
+
+def load_cache():
+    global _cache
+    if CACHE.exists():
+        try:
+            _cache = json.loads(CACHE.read_text())
+        except json.JSONDecodeError:
+            _cache = {}
+
+
+def save_cache():
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        data = json.dumps(_cache)
+    CACHE.write_text(data)
+
+
+def get_json(url):
+    with _lock:
+        if url in _cache:
+            return _cache[url]
+    result = None
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                result = json.loads(r.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 400):
+                result = None
+                break
+            time.sleep(1.5 * (attempt + 1))
+        except Exception:  # noqa: BLE001  network hiccup -> retry
+            time.sleep(1.5 * (attempt + 1))
+    else:
+        return None  # don't cache transient failures
+    with _lock:
+        _cache[url] = result
+    return result
+
+
+def q(s):
+    return urllib.parse.quote(s, safe="")
+
+
+# ---------------------------------------------------------------- labels
+def norm(label):
+    s = re.sub(r"^n\d{8}\s+", "", label.strip())
+    s = s.split(",")[0].strip().replace("_", " ").lower()
+    return s
+
+
+def read_labels(name):
+    p = MODELS_DIR / f"{name}.labels.txt"
+    if not p.exists():
+        return None
+    return [l.rstrip("\n") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def build_label_refs():
+    """Return {model: [None | (query_name, variant, common, group)]}."""
+    refs = {}
+    for model in ("birds", "insects", "plants"):
+        labels = read_labels(model)
+        if labels is None:
+            continue
+        out = []
+        for lab in labels:
+            name = lab.strip()
+            if name.lower() in ("background", "none", "") or name.lower().startswith("background"):
+                out.append(None)
+            else:
+                out.append((name, None, None, MODEL_GROUP[model]))
+        refs[model] = out
+
+    labels = read_labels("general")
+    if labels is not None:
+        tsv = {}
+        for line in TSV.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            tsv[parts[0].strip().lower()] = (parts[1].strip(), parts[2].strip() if len(parts) > 2 else None)
+        n = [norm(l) for l in labels]
+        start = 1 if n and n[0] in ("background", "dummy", "???") else 0
+        animal_end = start + 398  # ImageNet classes 0..397 are animals
+        try:
+            dog_a, dog_b = n.index("chihuahua"), n.index("mexican hairless")
+        except ValueError:
+            dog_a, dog_b = -1, -2
+        out = []
+        for i, lab in enumerate(n):
+            if i < start or i >= animal_end:
+                out.append(None)
+            elif dog_a <= i <= dog_b:
+                out.append(("Canis lupus familiaris", labels[i].split(",")[0].replace("_", " ").strip().title(), "Dog", "mammal"))
+            elif lab in CATS:
+                out.append(("Felis catus", CATS[lab], "Cat", "mammal"))
+            elif lab in tsv:
+                sci, common = tsv[lab]
+                out.append((sci, None, common, None))
+            else:
+                out.append(None)
+        refs["general"] = out
+    return refs
+
+
+# ---------------------------------------------------------------- lookups
+def gbif_match(name):
+    d = get_json(f"https://api.gbif.org/v1/species/match?name={q(name)}&verbose=false")
+    if d and d.get("matchType") not in (None, "NONE") and d.get("usageKey"):
+        return {
+            "key": d.get("acceptedUsageKey") or d.get("usageKey"),
+            "rank": d.get("rank"), "kingdom": d.get("kingdom"), "phylum": d.get("phylum"),
+            "class": d.get("class"), "order": d.get("order"), "family": d.get("family"),
+            "canonical": d.get("canonicalName"),
+        }
+    d = get_json(f"https://api.gbif.org/v2/species/match?scientificName={q(name)}")
+    if d and d.get("usage"):
+        u = d.get("acceptedUsage") or d["usage"]
+        cls = {c.get("rank", "").lower(): c.get("name") for c in d.get("classification", [])}
+        return {"key": u.get("key"), "rank": u.get("rank"), "kingdom": cls.get("kingdom"),
+                "phylum": cls.get("phylum"), "class": cls.get("class"), "order": cls.get("order"),
+                "family": cls.get("family"), "canonical": u.get("canonicalName") or u.get("name")}
+    return None
+
+
+def gbif_count(key):
+    d = get_json(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0")
+    return d.get("count") if d else None
+
+
+def gbif_iucn(key):
+    d = get_json(f"https://api.gbif.org/v1/species/{key}/iucnRedListCategory")
+    return d.get("code") if d else None
+
+
+def gbif_vernacular(key):
+    d = get_json(f"https://api.gbif.org/v1/species/{key}/vernacularNames?limit=300")
+    if not d:
+        return None
+    names = {}
+    for r in d.get("results", []):
+        if r.get("language") in ("eng", "en") and r.get("vernacularName"):
+            v = r["vernacularName"].strip()
+            names[v.lower()] = (names.get(v.lower(), (0, v))[0] + 1, v)
+    if not names:
+        return None
+    return max(names.values())[1]
+
+
+def wiki_summary(name):
+    d = get_json(f"https://en.wikipedia.org/api/rest_v1/page/summary/{q(name.replace(' ', '_'))}")
+    if not d or d.get("type") != "standard":
+        return None
+    return {"title": d.get("title"), "extract": d.get("extract") or ""}
+
+
+def group_of(m, fallback):
+    if fallback:
+        return fallback
+    if not m:
+        return "other"
+    k, c, p = (m.get("kingdom") or ""), (m.get("class") or ""), (m.get("phylum") or "")
+    if k == "Plantae":
+        return "plant"
+    if k == "Fungi":
+        return "fungus"
+    return {
+        "Aves": "bird", "Insecta": "insect", "Mammalia": "mammal", "Amphibia": "amphibian",
+        "Reptilia": "reptile", "Squamata": "reptile", "Testudines": "reptile", "Crocodylia": "reptile",
+        "Arachnida": "arachnid", "Actinopterygii": "fish", "Elasmobranchii": "fish",
+        "Chondrichthyes": "fish", "Malacostraca": "crustacean", "Gastropoda": "mollusc",
+        "Cephalopoda": "mollusc", "Polyplacophora": "mollusc", "Chilopoda": "other",
+    }.get(c, "mollusc" if p == "Mollusca" else "other")
+
+
+def lookup(item):
+    name, common_hint, group_hint = item
+    m = gbif_match(name)
+    occ = iucn = vern = None
+    if m and m.get("key"):
+        occ = gbif_count(m["key"])
+        iucn = gbif_iucn(m["key"])
+        vern = gbif_vernacular(m["key"])
+    w = wiki_summary(name)
+    summary = None
+    wiki_common = None
+    if w and w["extract"]:
+        low = w["extract"].lower()
+        if name.lower() in low or (m and m.get("canonical") and m["canonical"].lower() in low):
+            summary = w["extract"]
+            t = w["title"] or ""
+            if t.lower() != name.lower() and not re.match(r"^[A-Z][a-z]+ [a-z]+$", t):
+                wiki_common = re.sub(r"\s*\(.*\)$", "", t)
+    common = COMMON_OVERRIDE.get(name) or common_hint or wiki_common or vern or name
+    common = common[0].upper() + common[1:]
+    if summary and len(summary) > 700:
+        cut = summary[:700]
+        summary = cut[: cut.rfind(". ") + 1] if ". " in cut else cut + "…"
+    if not summary:
+        bits = []
+        if m and m.get("family"):
+            bits.append(f"a member of the family {m['family']}")
+        if m and m.get("order"):
+            bits.append(f"in the order {m['order']}")
+        summary = f"{common} ({name}) is " + (" ".join(bits) if bits else "a living organism") + "."
+    return name, {
+        "sci": name,
+        "common": common,
+        "group": group_of(m, group_hint),
+        "rank": (m or {}).get("rank"),
+        "class": (m or {}).get("class"),
+        "order": (m or {}).get("order"),
+        "family": (m or {}).get("family"),
+        "occ": occ,
+        "iucn": iucn,
+        "summary": summary,
+    }
+
+
+# ---------------------------------------------------------------- rarity
+def assign_rarity(species):
+    by_group = {}
+    for sid, s in species.items():
+        if s["occ"] is not None and s["occ"] > 0:
+            by_group.setdefault(s["group"], []).append(math.log10(s["occ"]))
+    for g in by_group:
+        by_group[g].sort()
+    cuts = [0.04, 0.12, 0.30, 0.60]  # fraction of species (fewest records) per tier
+    for sid, s in species.items():
+        if sid in DOMESTIC:
+            tier = 0
+        elif not s["occ"]:
+            tier = 2
+        else:
+            vals = by_group[s["group"]]
+            v = math.log10(s["occ"])
+            # fraction of species in this group with fewer records
+            lo, hi = 0, len(vals)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if vals[mid] < v:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            frac = lo / max(1, len(vals))
+            tier = 0
+            for t, c in enumerate(cuts):
+                if frac < c:
+                    tier = 4 - t
+                    break
+        # Threatened species are rarer finds regardless of record counts.
+        if s["iucn"] in ("CR", "EW"):
+            tier = 4
+        elif s["iucn"] == "EN":
+            tier = max(tier, 4)
+        elif s["iucn"] == "VU":
+            tier = max(tier, 3)
+        elif s["iucn"] == "NT":
+            tier = max(tier, 2)
+        if sid in DOMESTIC:
+            tier = 0
+        s["rarity"] = tier
+
+
+# ---------------------------------------------------------------- main
+def main():
+    load_cache()
+    refs = build_label_refs()
+    if not refs:
+        print("No model label files found; run tools/fetch_models.py first.")
+        sys.exit(1)
+    items = {}
+    for model, lst in refs.items():
+        for r in lst:
+            if r and r[0] not in items:
+                items[r[0]] = (r[0], r[2], r[3])
+            elif r and r[2] and not items[r[0]][1]:
+                items[r[0]] = (r[0], r[2], items[r[0]][2] or r[3])
+    print(f"Looking up {len(items)} species…")
+    species = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for name, data in ex.map(lookup, items.values()):
+            species[name] = data
+            done += 1
+            if done % 250 == 0:
+                print(f"  {done}/{len(items)}")
+                save_cache()
+    save_cache()
+    assign_rarity(species)
+
+    models_out = {}
+    for model, lst in refs.items():
+        models_out[model] = [None if r is None else (r[0] if r[1] is None else [r[0], r[1]]) for r in lst]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"version": 1, "models": models_out, "species": species},
+                              ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    counts = [0] * 5
+    for s in species.values():
+        counts[s["rarity"]] += 1
+    print(f"Wrote {OUT} ({OUT.stat().st_size/1e6:.1f} MB): {len(species)} species")
+    print("  " + ", ".join(f"{TIERS[i]} {counts[i]}" for i in range(5)))
+    groups = {}
+    for s in species.values():
+        groups[s["group"]] = groups.get(s["group"], 0) + 1
+    print("  " + ", ".join(f"{g} {n}" for g, n in sorted(groups.items(), key=lambda x: -x[1])))
+    no_occ = sum(1 for s in species.values() if not s["occ"])
+    print(f"  {no_occ} without GBIF record counts")
+    if len(species) < 100:
+        print("Too few species; something went wrong.")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

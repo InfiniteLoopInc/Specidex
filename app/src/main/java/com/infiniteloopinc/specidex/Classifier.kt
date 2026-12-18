@@ -1,0 +1,176 @@
+package com.infiniteloopinc.specidex
+
+import android.content.Context
+import android.graphics.Bitmap
+import org.tensorflow.lite.DataType
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
+import kotlin.math.exp
+import kotlin.math.min
+
+data class Candidate(
+    val species: Species,
+    val variant: String?,
+    val score: Float,
+)
+
+/** What the user says the photo shows. AUTO runs every model. */
+enum class Mode(val label: String, val models: List<String>, val groups: Set<String>?) {
+    AUTO("Auto", listOf("birds", "insects", "plants", "general"), null),
+    BUG("Bug", listOf("insects", "general"), setOf("insect", "arachnid", "other")),
+    BIRD("Bird", listOf("birds", "general"), setOf("bird")),
+    PLANT("Plant", listOf("plants"), setOf("plant")),
+    ANIMAL("Animal", listOf("general"), setOf("mammal", "reptile", "amphibian", "fish", "crustacean", "mollusc", "other")),
+}
+
+/** Runs the bundled TensorFlow Lite models entirely on the phone. */
+class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
+
+    private class Model(
+        val interpreter: Interpreter,
+        val labels: List<LabelRef?>,
+        val width: Int,
+        val height: Int,
+        val inType: DataType,
+        val outType: DataType,
+        val outScale: Float,
+        val outZero: Int,
+        val outSize: Int,
+    )
+
+    private val models = LinkedHashMap<String, Model>()
+    val loadedModels: Set<String> get() = models.keys
+
+    init {
+        val files = context.assets.list("models")?.toSet() ?: emptySet()
+        for (name in listOf("birds", "insects", "plants", "general")) {
+            val labels = db.models[name] ?: continue
+            if ("$name.tflite" !in files) continue
+            try {
+                val interpreter = Interpreter(mapAsset(context, "models/$name.tflite"), Interpreter.Options().setNumThreads(4))
+                val inT = interpreter.getInputTensor(0)
+                val outT = interpreter.getOutputTensor(0)
+                val shape = inT.shape() // [1, h, w, 3]
+                val q = outT.quantizationParams()
+                models[name] = Model(
+                    interpreter = interpreter,
+                    labels = labels,
+                    width = shape[2],
+                    height = shape[1],
+                    inType = inT.dataType(),
+                    outType = outT.dataType(),
+                    outScale = if (q.scale == 0f) 1f / 255f else q.scale,
+                    outZero = q.zeroPoint,
+                    outSize = outT.shape().last(),
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("Specidex", "Could not load model $name", e)
+            }
+        }
+    }
+
+    @Synchronized
+    fun classify(bitmap: Bitmap, mode: Mode): List<Candidate> {
+        val square = centerSquare(bitmap)
+        val best = HashMap<String, Candidate>()
+        for (name in mode.models) {
+            val m = models[name] ?: continue
+            val scores = run(m, square)
+            val diff = m.labels.size - m.outSize
+            val top = scores.indices.sortedByDescending { scores[it] }.take(8)
+            for (i in top) {
+                val score = scores[i]
+                if (score < 0.02f) continue
+                val ref = m.labels.getOrNull(i + diff) ?: continue
+                val sp = db[ref.speciesId] ?: continue
+                if (mode.groups != null && sp.group !in mode.groups) continue
+                val prev = best[sp.id]
+                if (prev == null || prev.score < score) best[sp.id] = Candidate(sp, ref.variant, score)
+            }
+        }
+        if (square !== bitmap) square.recycle()
+        return best.values.sortedByDescending { it.score }.take(6)
+    }
+
+    private fun run(m: Model, square: Bitmap): FloatArray {
+        val scaled = Bitmap.createScaledBitmap(square, m.width, m.height, true)
+        val pixels = IntArray(m.width * m.height)
+        scaled.getPixels(pixels, 0, m.width, 0, 0, m.width, m.height)
+        if (scaled !== square) scaled.recycle()
+
+        val bytesPer = if (m.inType == DataType.FLOAT32) 4 else 1
+        val input = ByteBuffer.allocateDirect(pixels.size * 3 * bytesPer).order(ByteOrder.nativeOrder())
+        for (p in pixels) {
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            when (m.inType) {
+                DataType.FLOAT32 -> {
+                    input.putFloat((r - 127.5f) / 127.5f)
+                    input.putFloat((g - 127.5f) / 127.5f)
+                    input.putFloat((b - 127.5f) / 127.5f)
+                }
+                DataType.INT8 -> {
+                    input.put((r - 128).toByte()); input.put((g - 128).toByte()); input.put((b - 128).toByte())
+                }
+                else -> {
+                    input.put(r.toByte()); input.put(g.toByte()); input.put(b.toByte())
+                }
+            }
+        }
+        input.rewind()
+
+        val out = FloatArray(m.outSize)
+        when (m.outType) {
+            DataType.FLOAT32 -> {
+                val o = Array(1) { FloatArray(m.outSize) }
+                m.interpreter.run(input, o)
+                System.arraycopy(o[0], 0, out, 0, m.outSize)
+            }
+            DataType.UINT8 -> {
+                val o = Array(1) { ByteArray(m.outSize) }
+                m.interpreter.run(input, o)
+                for (i in out.indices) out[i] = ((o[0][i].toInt() and 0xFF) - m.outZero) * m.outScale
+            }
+            else -> {
+                val o = Array(1) { ByteArray(m.outSize) }
+                m.interpreter.run(input, o)
+                for (i in out.indices) out[i] = (o[0][i].toInt() - m.outZero) * m.outScale
+            }
+        }
+        // Some models output raw logits; turn those into probabilities.
+        val sum = out.sum()
+        if (out.any { it < 0f } || sum > 1.5f) {
+            val max = out.maxOrNull() ?: 0f
+            var total = 0f
+            for (i in out.indices) { out[i] = exp(out[i] - max); total += out[i] }
+            for (i in out.indices) out[i] /= total
+        }
+        return out
+    }
+
+    private fun centerSquare(b: Bitmap): Bitmap {
+        val side = min(b.width, b.height)
+        if (b.width == b.height) return b
+        return Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+    }
+
+    override fun close() {
+        models.values.forEach { it.interpreter.close() }
+        models.clear()
+    }
+
+    companion object {
+        private fun mapAsset(context: Context, path: String): MappedByteBuffer {
+            context.assets.openFd(path).use { fd ->
+                FileInputStream(fd.fileDescriptor).use { stream ->
+                    return stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+                }
+            }
+        }
+    }
+}

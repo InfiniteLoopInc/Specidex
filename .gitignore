@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+
+# Generated during the build (see tools/)
+app/src/main/assets/models/
+app/src/main/assets/species.json
+tools/.cache/
+__pycache__/

@@ -57,7 +57,44 @@ class Visual(torch.nn.Module):
         return f / f.norm(dim=-1, keepdim=True)
 
 
+def check_images():
+    """A few real, expert-verified photos to compare the exported model with the original."""
+    import io
+    import urllib.request
+    from PIL import Image
+    imgs = []
+    for taxon in ("Pica pica", "Danaus plexippus", "Taraxacum officinale", "Vulpes vulpes"):
+        try:
+            req = urllib.request.Request(
+                "https://api.inaturalist.org/v1/observations?quality_grade=research&photos=true&per_page=1"
+                f"&order_by=votes&taxon_name={taxon.replace(' ', '%20')}", headers={"User-Agent": "Specidex-build"})
+            url = json.loads(urllib.request.urlopen(req, timeout=30).read())["results"][0]["photos"][0]["url"]
+            data = urllib.request.urlopen(url.replace("/square.", "/medium."), timeout=30).read()
+            imgs.append((taxon, Image.open(io.BytesIO(data)).convert("RGB")))
+        except Exception as e:  # noqa: BLE001
+            print("check image failed:", taxon, e)
+    return imgs
+
+
+def to_input(img):
+    mean = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
+    std = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
+    w, h = img.size
+    side = min(w, h)
+    img = img.crop(((w - side) // 2, (h - side) // 2, (w - side) // 2 + side, (h - side) // 2 + side))
+    from PIL import Image
+    x = np.asarray(img.resize((224, 224), Image.BICUBIC), np.float32) / 255.0
+    return ((x - mean) / std).transpose(2, 0, 1)[None].astype(np.float32)
+
+
+def onnx_embed(path, x):
+    import onnxruntime as ort
+    return ort.InferenceSession(str(path)).run(None, {"pixels": x})[0][0]
+
+
 def export_visual(model):
+    """Export to ONNX and shrink to 8-bit, checking the result still matches the original."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
     WORK.mkdir(parents=True, exist_ok=True)
     fp32 = WORK / "visual_fp32.onnx"
     int8 = WORK / "visual_int8.onnx"
@@ -68,13 +105,53 @@ def export_visual(model):
             torch.onnx.export(Visual(model), dummy, str(fp32), dynamo=False, **kw)
         except TypeError:  # older torch without the dynamo flag
             torch.onnx.export(Visual(model), dummy, str(fp32), **kw)
-        from onnxruntime.quantization import QuantType, quantize_dynamic
-        quantize_dynamic(str(fp32), str(int8), weight_type=QuantType.QInt8, per_channel=True)
+
+        imgs = check_images()
+        xs = [to_input(img) for _, img in imgs]
+        with torch.no_grad():
+            ref = [Visual(model)(torch.from_numpy(x))[0].numpy() for x in xs]
+        sims = [float(np.dot(r, onnx_embed(fp32, x))) for r, x in zip(ref, xs)]
+        print("fp32 ONNX vs PyTorch similarity:", [round(v, 4) for v in sims])
+        if min(sims, default=1) < 0.99:
+            sys.exit("ONNX export does not match PyTorch")
+
+        options = [
+            dict(per_channel=True, op_types_to_quantize=["MatMul"]),
+            dict(per_channel=False, op_types_to_quantize=["MatMul"]),
+            dict(per_channel=True, reduce_range=True, op_types_to_quantize=["MatMul"]),
+            dict(per_channel=True),
+        ]
+        best = None
+        for opt in options:
+            tmp = WORK / "visual_try.onnx"
+            quantize_dynamic(str(fp32), str(tmp), weight_type=QuantType.QInt8, **opt)
+            sims = [float(np.dot(r, onnx_embed(tmp, x))) for r, x in zip(ref, xs)]
+            worst = min(sims, default=0)
+            print(f"int8 {opt}: similarity {[round(v, 4) for v in sims]}, {tmp.stat().st_size/1e6:.0f} MB")
+            if best is None or worst > best[0]:
+                best = (worst, opt)
+                tmp.replace(int8)
+            if worst >= 0.97:
+                break
+        print(f"Chose {best[1]} (worst similarity {best[0]:.4f})")
+        if best[0] < 0.9:
+            sys.exit("8-bit model differs too much from the original")
         print(f"Exported image encoder: fp32 {fp32.stat().st_size/1e6:.0f} MB, int8 {int8.stat().st_size/1e6:.0f} MB")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "visual_int8.onnx").write_bytes(int8.read_bytes())
     if os.environ.get("BIOCLIP_FP32"):
         (OUT / "visual_fp32.onnx").write_bytes(fp32.read_bytes())
+    return model
+
+
+def zero_shot_check(model, tokenizer, ids, emb, logit_scale):
+    """Print what the original (PyTorch) BioCLIP says about the check photos."""
+    for taxon, img in check_images():
+        with torch.no_grad():
+            e = Visual(model)(torch.from_numpy(to_input(img)))[0].numpy()
+        p = emb[:len(ids)].astype(np.float32) @ e * logit_scale
+        top = np.argsort(-p)[:3]
+        print(f"  check {taxon}: " + ", ".join(ids[i] for i in top))
 
 
 def main():
@@ -109,6 +186,7 @@ def main():
         "size": 224,
     }
     (OUT / "meta.json").write_text(json.dumps(meta))
+    zero_shot_check(model, tokenizer, ids, emb, meta["logit_scale"])
     print(f"BioCLIP: {len(ids)} species + {len(NONE_PROMPTS)} non-organism prompts, "
           f"text {emb.nbytes/1e6:.1f} MB, logit scale {meta['logit_scale']:.1f}")
     print("Example prompt:", texts[0])

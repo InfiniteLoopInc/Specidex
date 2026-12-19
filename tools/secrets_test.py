@@ -36,7 +36,7 @@ ZOOMS = [1.0, 0.7, 0.45]
 
 SECRETS = {
     "trex": {
-        "search": ["Tyrannosaurus toy", "Tyrannosaurus animatronic", "Tyrannosaurus statue -skeleton",
+        "search": ["Tyrannosaurus toy", "Tyrannosaurus animatronic", "Tyrannosaurus statue",
                    "Tyrannosaurus model dinosaur park"],
         "prompts": ["a photo of a Tyrannosaurus rex toy.", "a photo of an animatronic Tyrannosaurus rex.",
                     "a photo of a life-size Tyrannosaurus rex model.", "a photo of a T. rex dinosaur statue."],
@@ -130,13 +130,22 @@ def get(url, as_json=True):
 
 
 def commons(query, n):
+    for attempt in range(4):  # Commons rate-limits bursts and then answers with nothing
+        got = _commons(query, n)
+        if got:
+            return got
+        time.sleep(10 * (attempt + 1))
+    return []
+
+
+def _commons(query, n):
     q = urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
         "gsrsearch": f"{query} filetype:bitmap", "gsrlimit": n, "prop": "imageinfo",
         "iiprop": "url", "iiurlwidth": 640,
     })
     d = get(f"https://commons.wikimedia.org/w/api.php?{q}")
-    time.sleep(1.5)  # be gentle: fast searches get rate-limited
+    time.sleep(4)  # be gentle: fast searches get rate-limited
     pages = ((d or {}).get("query") or {}).get("pages", {})
     return [p["imageinfo"][0]["thumburl"] for p in pages.values() if p.get("imageinfo") and p["imageinfo"][0].get("thumburl")]
 
@@ -258,11 +267,11 @@ def main():
             jobs.append(("secret", key, u))
     for group, taxa in LOOKALIKES.items():
         for t in taxa:
-            for u in inat(t, 12):
+            for u in inat(t, 30):
                 jobs.append(("lookalike", f"{group}: {t}", u))
     db = json.loads((ASSETS / "species.json").read_text())["species"]
     pool = [k for k, v in db.items() if v.get("inat")]
-    for t in random.sample(pool, 60):
+    for t in random.sample(pool, 250):
         for u in inat(t, 2):
             jobs.append(("random", t, u))
     print(f"{len(jobs)} photos to download")

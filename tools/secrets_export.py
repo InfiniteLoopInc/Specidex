@@ -36,6 +36,31 @@ class Visual(torch.nn.Module):
         return f / f.norm(dim=-1, keepdim=True)
 
 
+def calibration_images(n=60):
+    """Expert-verified iNaturalist photos of varied species, plus a few objects, for calibration."""
+    import io
+    import random
+    import time
+    import urllib.request
+    from PIL import Image
+    taxa = ["Aves", "Insecta", "Plantae", "Mammalia", "Fungi", "Reptilia", "Arachnida", "Amphibia"]
+    imgs = []
+    for t in taxa:
+        try:
+            url = ("https://api.inaturalist.org/v1/observations?quality_grade=research&photos=true&per_page=10"
+                   f"&order_by=random&iconic_taxa={t}")
+            req = urllib.request.Request(url, headers={"User-Agent": "Specidex-build"})
+            for o in json.loads(urllib.request.urlopen(req, timeout=30).read())["results"]:
+                u = o["photos"][0]["url"].replace("/square.", "/medium.")
+                imgs.append(Image.open(io.BytesIO(urllib.request.urlopen(u, timeout=30).read())).convert("RGB"))
+            time.sleep(1)
+        except Exception as e:  # noqa: BLE001
+            print("calibration photos failed:", t, e)
+    imgs += [img for _, img in check_images()]
+    random.Random(0).shuffle(imgs)
+    return imgs[:n]
+
+
 def onnx_embed(path, x):
     import onnxruntime as ort
     return ort.InferenceSession(str(path)).run(None, {"pixels": x})[0][0]
@@ -82,14 +107,47 @@ def main():
         print("fp32 ONNX vs PyTorch:", [round(v, 4) for v in sims])
         if min(sims, default=1) < 0.99:
             sys.exit("ONNX export does not match PyTorch")
-        from onnxruntime.quantization import QuantType, quantize_dynamic
+        from onnxruntime.quantization import (CalibrationDataReader, QuantFormat, QuantType,
+                                              quantize_dynamic, quantize_static)
+        from onnxruntime.quantization.shape_inference import quant_pre_process
+
+        # Calibration photos for static quantization: varied real-world pictures.
+        calib = [pre(img)[None].numpy().astype(np.float32) for img in calibration_images()]
+        print(f"{len(calib)} calibration photos")
+
+        class Reader(CalibrationDataReader):
+            def __init__(self):
+                self.it = iter([{"pixels": x} for x in calib])
+
+            def get_next(self):
+                return next(self.it, None)
+
+        prepped = WORK / "visual_prep.onnx"
+        try:
+            quant_pre_process(str(fp32), str(prepped))
+        except Exception as e:  # noqa: BLE001
+            print("pre-processing skipped:", e)
+            prepped = fp32
+
+        def static(path, per_channel):
+            quantize_static(str(prepped), str(path), Reader(), quant_format=QuantFormat.QDQ,
+                            per_channel=per_channel, weight_type=QuantType.QInt8, activation_type=QuantType.QUInt8)
+
         best = None
-        # MobileCLIP is mostly convolutions, so shrink those too (MatMul-only left it at 72 MB).
-        for opt in (dict(per_channel=True, op_types_to_quantize=["Conv", "MatMul", "Gemm"]),
-                    dict(per_channel=False, op_types_to_quantize=["Conv", "MatMul", "Gemm"]),
-                    dict(per_channel=True, op_types_to_quantize=["MatMul", "Gemm"])):
+        # MobileCLIP is mostly convolutions. Dynamic 8-bit wrecks them (similarity ~0), so try
+        # calibrated static 8-bit first; MatMul-only dynamic (72 MB, verified) is the fallback.
+        options = [("static per-channel", lambda t: static(t, True)),
+                   ("static per-tensor", lambda t: static(t, False)),
+                   ("dynamic MatMul only", lambda t: quantize_dynamic(
+                       str(fp32), str(t), weight_type=QuantType.QInt8, per_channel=True,
+                       op_types_to_quantize=["MatMul", "Gemm"]))]
+        for opt, run in options:
             tmp = WORK / "visual_try.onnx"
-            quantize_dynamic(str(fp32), str(tmp), weight_type=QuantType.QInt8, **opt)
+            try:
+                run(tmp)
+            except Exception as e:  # noqa: BLE001
+                print(f"{opt} failed: {e}")
+                continue
             sims = [float(np.dot(r, onnx_embed(tmp, x))) for r, x in zip(ref, xs)]
             worst = min(sims, default=0)
             print(f"int8 {opt}: {[round(v, 4) for v in sims]}, {tmp.stat().st_size/1e6:.0f} MB")

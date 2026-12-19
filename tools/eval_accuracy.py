@@ -496,8 +496,9 @@ def main():
                              f"{100*sum(r['top1_right'] for r in rs)/n:.0f}% | {100*sum(r['top3_right'] for r in rs)/n:.0f}% |")
             lines.append("")
 
-    rows = bio_rows or old_rows
-    lines += ["### Confidence settings (" + ("BioCLIP" if bio_rows else "current") + ")", "",
+    # Sweep on what the app does: BioCLIP with the country hint (weight 0.1) when available.
+    rows = country_rows.get(0.1) or bio_rows or old_rows
+    lines += ["### Confidence settings (" + ("BioCLIP + country hint" if country_rows.get(0.1) else "BioCLIP" if bio_rows else "current") + ")", "",
               "| min confidence | min lead | right | group-right | not-sure | wrong (any) |", "|---|---|---|---|---|---|"]
     for mc in (0.3, 0.35, 0.4, 0.45, 0.5, 0.6):
         for ml in (1.2, 1.6, 2.0, 3.0):

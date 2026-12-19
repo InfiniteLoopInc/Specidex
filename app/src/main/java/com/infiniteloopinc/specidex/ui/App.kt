@@ -4,6 +4,9 @@ package com.infiniteloopinc.specidex.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -683,16 +686,26 @@ private fun IdentifyScreen(
     var saving by remember { mutableStateOf(false) }
     var keptForLater by remember { mutableStateOf(false) }
 
+    // Scan -> charge-up -> reveal. The scan animation runs while the model works (at least MIN_SCAN_MS).
+    var phase by remember { mutableIntStateOf(0) } // 0 scan, 1 charge, 2 reveal
+    var minScanDone by remember { mutableStateOf(false) }
+    var skipped by remember { mutableStateOf(false) }
+    var line by remember { mutableIntStateOf(0) }
+    val noAnimations = remember { animationsOff(context) }
+    val r = result
+    val tier = remember(r) {
+        r?.candidate?.let { RevealTier.of(it.species.rarity, r.exact, it.species.id in store.speciesCaught) }
+    }
+
     // Photos the app can't identify are kept so a future version can rescan them.
     LaunchedEffect(result) {
-        val r = result
+        val res = result
         val b = bitmap
-        if (r != null && r.candidate == null && b != null && !keptForLater) {
+        if (res != null && res.candidate == null && b != null && !keptForLater) {
             withContext(Dispatchers.IO) { store.addPending(b) }
             keptForLater = true
         }
     }
-
     LaunchedEffect(uri) {
         val b = withContext(Dispatchers.IO) { runCatching { Images.load(context, uri) }.getOrNull() }
         if (b == null) failed = true else bitmap = b
@@ -703,32 +716,50 @@ private fun IdentifyScreen(
         val country = hintCountry(context, e.db)
         result = withContext(Dispatchers.Default) { e.classifier.identify(b, country) }
     }
+    LaunchedEffect(Unit) { delay(MIN_SCAN_MS); minScanDone = true }
+    LaunchedEffect(phase) { while (phase == 0) { delay(750); line++ } }
+    LaunchedEffect(r, minScanDone, skipped) {
+        if (r == null || phase != 0 || !(minScanDone || skipped || noAnimations)) return@LaunchedEffect
+        phase = if (r.candidate == null || noAnimations) 2 else 1
+    }
+    LaunchedEffect(phase) {
+        val t = tier
+        if (phase == 1 && t != null) {
+            delay(t.chargeMs)
+            if (phase == 1) phase = 2
+        }
+        if (phase == 2 && t != null) revealHaptic(context, t)
+    }
+    val tapToSkip = Modifier.clickable(
+        enabled = phase < 2,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+    ) { if (phase == 0) skipped = true else if (phase == 1) phase = 2 }
 
     Column(Modifier.fillMaxSize()) {
         TopRow(onBack, "Identify")
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).then(tapToSkip)
         ) {
-            val b = bitmap
-            if (b != null) {
-                Image(
-                    b.asImageBitmap(), null,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Fit,
-                )
-            } else if (failed) {
-                Text("Couldn't open that photo.", color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(16.dp))
-            val r = result
             val cand = r?.candidate
             when {
-                failed -> RetakeButton(onRetake)
-                r == null -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                    Text("  Identifying (offline)…", color = Muted)
+                failed -> {
+                    Text("Couldn't open that photo.", color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(16.dp))
+                    RetakeButton(onRetake)
                 }
+                phase == 0 -> ScanStage(bitmap, SCAN_LINES[line % SCAN_LINES.size])
+                phase == 1 && cand != null && tier != null -> ChargeStage(tier, cand.species.rarity.color)
+                r == null -> ScanStage(bitmap, SCAN_LINES[line % SCAN_LINES.size])
                 cand == null -> {
+                    bitmap?.let {
+                        Image(
+                            it.asImageBitmap(), null,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(16.dp)),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
                     Text("🤔  Not sure what this is", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                     Text(
                         "Get closer so the animal, bug or plant fills most of the photo, keep it in focus, and try again.",
@@ -751,14 +782,17 @@ private fun IdentifyScreen(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
-                    ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving) {
-                        val photo = bitmap ?: return@ResultCard
-                        saving = true
-                        scope.launch {
-                            val c = withContext(Dispatchers.IO) { store.add(photo, cand) }
-                            onCaught(c)
+                    val card = @Composable {
+                        ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving, photo = bitmap) {
+                            val photo = bitmap ?: return@ResultCard
+                            saving = true
+                            scope.launch {
+                                val c = withContext(Dispatchers.IO) { store.add(photo, cand) }
+                                onCaught(c)
+                            }
                         }
                     }
+                    if (noAnimations || tier == null) card() else RevealStage(tier, cand.species.rarity.color, card)
                     if (!r.exact) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -780,13 +814,13 @@ private fun IdentifyScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Keep it in Unidentified instead") }
                     }
+                    r.country?.takeIf { r.secret == null }?.let { code ->
+                        Text(
+                            "Country hint: ${flag(code)} ${countryName(code)}. Change it with the country menu on the home screen.",
+                            fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
                 }
-            }
-            r?.country?.takeIf { r.secret == null }?.let { code ->
-                Text(
-                    "Country hint: ${flag(code)} ${countryName(code)}. Change it with the country menu on the home screen.",
-                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
-                )
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -801,7 +835,14 @@ private fun RetakeButton(onRetake: () -> Unit) {
 }
 
 @Composable
-private fun ResultCard(cand: Candidate, exact: Boolean, owned: Boolean, enabled: Boolean, onCatch: () -> Unit) {
+private fun ResultCard(
+    cand: Candidate,
+    exact: Boolean,
+    owned: Boolean,
+    enabled: Boolean,
+    photo: Bitmap? = null,
+    onCatch: () -> Unit,
+) {
     val sp = cand.species
     val shape = RoundedCornerShape(20.dp)
     Column(
@@ -809,9 +850,17 @@ private fun ResultCard(cand: Candidate, exact: Boolean, owned: Boolean, enabled:
             .fillMaxWidth()
             .clip(shape)
             .background(Brush.verticalGradient(listOf(sp.rarity.color.copy(alpha = 0.22f), CardBg)))
-            .rarityBorder(sp.rarity, 2.dp, shape)
+            .rarityBorder(sp.rarity, if (sp.rarity.shiny) 3.dp else 2.dp, shape)
             .padding(16.dp),
     ) {
+        if (photo != null) {
+            Image(
+                photo.asImageBitmap(), null,
+                modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(emojiOf(sp), fontSize = 34.sp)
             Spacer(Modifier.width(12.dp))

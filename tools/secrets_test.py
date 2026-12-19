@@ -218,10 +218,12 @@ class BioClipSecrets:
 
 
 class ClipSecrets:
-    def __init__(self):
-        self.model, _, self.pre = open_clip.create_model_and_transforms("ViT-B-32", pretrained="openai")
-        tok = open_clip.get_tokenizer("ViT-B-32")
+    def __init__(self, arch="ViT-B-32", pretrained="openai"):
+        self.model, _, self.pre = open_clip.create_model_and_transforms(arch, pretrained=pretrained)
+        tok = open_clip.get_tokenizer(arch)
         self.model.eval()
+        n = sum(p.numel() for p in self.model.visual.parameters())
+        print(f"{arch}/{pretrained}: image encoder {n/1e6:.1f}M parameters (~{n/1e6:.0f} MB at 8-bit)")
         self.text = text_rows(self.model, tok, [SECRETS[k]["prompts"] for k in SECRETS] + list(REAL.values()))
         self.scale = float(self.model.logit_scale.exp())
 
@@ -281,13 +283,19 @@ def main():
     print(f"{len(data)} downloaded")
 
     methods = {"bioclip": BioClipSecrets(), "clip": ClipSecrets()}
+    # Smaller CLIP models made for phones.
+    for arch, pre in (("MobileCLIP-S1", "datacompdr"), ("MobileCLIP-S2", "datacompdr"), ("MobileCLIP2-S0", "dfndr2b")):
+        try:
+            methods[arch] = ClipSecrets(arch, pre)
+        except Exception as e:  # noqa: BLE001
+            print(f"{arch} unavailable: {e}")
     scores = {m: [obj.probs(im) for _, im in data] for m, obj in methods.items()}
 
     lines = ["## Secret catches test", "",
              f"{sum(1 for (k, _, _), _ in data if k == 'secret')} secret photos (Wikimedia Commons, noisy search results), "
              f"{sum(1 for (k, _, _), _ in data if k != 'secret')} real-animal photos (iNaturalist).", ""]
     settings = [(t, m) for t in (0.3, 0.5, 0.7) for m in (1.0, 2.0, 4.0)]
-    for name in methods:
+    for name in [m for m in methods if m in ("bioclip", "clip")]:
         lines += [f"### {name}", "", "| min prob | margin | secrets found | wrong secret | real animals awarded a secret |",
                   "|---|---|---|---|---|"]
         for t, m in settings:
@@ -316,6 +324,27 @@ def main():
                in zip(data, scores[name]) if kind != "secret" and decide(sec, real, 0.3, 1.0)]
         lines += ["", "Real animals given a secret at the loosest setting:"] + \
                  [f"- {lab} → **{got}** [photo]({u})" for lab, got, u in fps[:30]] + [""]
+
+    # Compare general models at the settings chosen for the app.
+    lines += ["### General models at the chosen setting (min prob 0.5, margin 4; pterodactyl margin 8)", "",
+              "| Model | secrets found | wrong secret | real animals awarded a secret |", "|---|---|---|---|"]
+    for name in methods:
+        if name == "bioclip":
+            continue
+        hit = wrong = fp = npos = nneg = 0
+        for ((kind, label, _), _), (sec, real) in zip(data, scores[name]):
+            got = decide(sec, real, 0.5, 4.0)
+            if got == "pteranodon" and decide(sec, real, 0.5, 8.0) != "pteranodon":
+                got = None
+            if kind == "secret":
+                npos += 1
+                hit += got == label
+                wrong += got is not None and got != label
+            else:
+                nneg += 1
+                fp += got is not None
+        lines.append(f"| {name} | {hit}/{npos} ({100*hit/max(1,npos):.0f}%) | {wrong} | {fp} of {nneg} |")
+    lines.append("")
 
     # CLIP + BioCLIP veto
     lines += ["### clip + BioCLIP veto", "",
@@ -370,9 +399,9 @@ def main():
     print(report)
     Path("secrets.md").write_text(report)
     Path("secrets.json").write_text(json.dumps([
-        {"kind": k, "label": l, "url": u, "bioclip": [float(v) for v in b[0]] + [float(b[1])],
-         "clip": [float(v) for v in c[0]] + [float(c[1])]}
-        for ((k, l, u), _), b, c in zip(data, scores["bioclip"], scores["clip"])]))
+        dict({"kind": k, "label": l, "url": u},
+             **{m: [float(v) for v in sc[i][0]] + [float(sc[i][1])] for m, sc in scores.items()})
+        for i, ((k, l, u), _) in enumerate(data)]))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(report + "\n")

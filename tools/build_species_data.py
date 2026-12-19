@@ -102,7 +102,7 @@ def get_json(url):
     for attempt in range(4):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:
                 result = json.loads(r.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as e:

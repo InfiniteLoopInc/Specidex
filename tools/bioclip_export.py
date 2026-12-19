@@ -23,7 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "app" / "src" / "main" / "assets"
 OUT = ASSETS / "bioclip"
 WORK = Path(__file__).resolve().parent / ".bioclip_cache"
-HUB = "hf-hub:imageomics/bioclip"
+# BioCLIP 2 (ViT-L/14, MIT): 79% exact vs 44% for BioCLIP in the 2026-photo accuracy test.
+HUB = os.environ.get("BIOCLIP_HUB", "hf-hub:imageomics/bioclip-2")
+# Input size and normalisation, read from the model's own preprocessing config in main().
+PRE = {"size": 224, "mean": [0.48145466, 0.4578275, 0.40821073], "std": [0.26862954, 0.26130258, 0.27577711]}
 SPECIES_RANKS = {"SPECIES", "SUBSPECIES", "VARIETY", "FORM"}
 
 # Non-organism descriptions. If one of these wins, the photo probably shows no
@@ -85,13 +88,13 @@ def check_images():
 
 
 def to_input(img):
-    mean = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
-    std = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
+    mean = np.array(PRE["mean"], np.float32)
+    std = np.array(PRE["std"], np.float32)
     w, h = img.size
     side = min(w, h)
     img = img.crop(((w - side) // 2, (h - side) // 2, (w - side) // 2 + side, (h - side) // 2 + side))
     from PIL import Image
-    x = np.asarray(img.resize((224, 224), Image.BICUBIC), np.float32) / 255.0
+    x = np.asarray(img.resize((PRE["size"], PRE["size"]), Image.BICUBIC), np.float32) / 255.0
     return ((x - mean) / std).transpose(2, 0, 1)[None].astype(np.float32)
 
 
@@ -107,7 +110,7 @@ def export_visual(model):
     fp32 = WORK / "visual_fp32.onnx"
     int8 = WORK / "visual_int8.onnx"
     if not int8.exists():
-        dummy = torch.randn(1, 3, 224, 224)
+        dummy = torch.randn(1, 3, PRE["size"], PRE["size"])
         kw = dict(input_names=["pixels"], output_names=["embedding"], opset_version=17, do_constant_folding=True)
         try:
             torch.onnx.export(Visual(model), dummy, str(fp32), dynamo=False, **kw)
@@ -145,9 +148,13 @@ def export_visual(model):
         if best[0] < 0.9:
             sys.exit("8-bit model differs too much from the original")
         print(f"Exported image encoder: fp32 {fp32.stat().st_size/1e6:.0f} MB, int8 {int8.stat().st_size/1e6:.0f} MB")
+        if not os.environ.get("BIOCLIP_FP32"):
+            fp32.unlink()  # 1.2 GB for BioCLIP 2: keep the build cache small
+            for extra in WORK.glob("*.onnx.data"):
+                extra.unlink()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "visual_int8.onnx").write_bytes(int8.read_bytes())
-    if os.environ.get("BIOCLIP_FP32"):
+    if os.environ.get("BIOCLIP_FP32") and fp32.exists():
         (OUT / "visual_fp32.onnx").write_bytes(fp32.read_bytes())
     return model
 
@@ -174,6 +181,14 @@ def main():
     torch.set_num_threads(os.cpu_count() or 2)
     model, _, _ = open_clip.create_model_and_transforms(HUB)
     tokenizer = open_clip.get_tokenizer(HUB)
+    try:
+        cfg = open_clip.get_model_preprocess_cfg(model)
+        size = cfg.get("size", PRE["size"])
+        PRE.update(size=size[0] if isinstance(size, (list, tuple)) else int(size),
+                   mean=list(cfg.get("mean", PRE["mean"])), std=list(cfg.get("std", PRE["std"])))
+    except Exception as e:  # noqa: BLE001
+        print("Using default CLIP preprocessing:", e)
+    print(f"{HUB}: {PRE['size']}px, mean {PRE['mean']}, std {PRE['std']}")
     model.eval()
     export_visual(model)
 
@@ -207,9 +222,10 @@ def main():
         "ids": ids + [f"_none:{p}" for p in NONE_PROMPTS],
         "dim": int(emb.shape[1]),
         "logit_scale": float(model.logit_scale.exp().item()),
-        "mean": [0.48145466, 0.4578275, 0.40821073],
-        "std": [0.26862954, 0.26130258, 0.27577711],
-        "size": 224,
+        "mean": PRE["mean"],
+        "std": PRE["std"],
+        "size": PRE["size"],
+        "model": HUB,
         "text_style": TEXT_STYLE,
     }
     (OUT / "meta.json").write_text(json.dumps(meta))

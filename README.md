@@ -15,7 +15,7 @@ a card with its rarity, points and facts.
 
 | Part | What it does |
 | --- | --- |
-| Identification | [BioCLIP](https://huggingface.co/imageomics/bioclip) (Imageomics, MIT licence) runs on the phone with ONNX Runtime, shrunk to 8-bit (~90 MB). It compares your photo with descriptions of ~10,600 species: the most-observed species on iNaturalist plus the original model lists. When unsure of the species it can still name the genus, family or order. |
+| Identification | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) (Imageomics, MIT licence) runs on the phone with ONNX Runtime, shrunk to 8-bit (~300 MB). Species not recorded in your country (picked in the app, or your phone's region) count for less. Secret catches use MobileCLIP-S1 (Apple). It compares your photo with descriptions of ~10,600 species: the most-observed species on iNaturalist plus the original model lists. When unsure of the species it can still name the genus, family or order. |
 | Rarity | Worked out at build time from how many records each species has on [GBIF](https://www.gbif.org) (fewer records = rarer), compared within its group. Species listed as Vulnerable or Endangered on the IUCN Red List are bumped up. Domestic animals and household species (house flies, cockroaches, house spiders…) are always Common, since few people bother recording them. |
 | Points | Common 10 · Uncommon 25 · Rare 60 · Epic 150 · Legendary 400, for the first catch of each species. |
 | Facts | Short summaries from Wikipedia, plus taxonomy and conservation status, all bundled in the app. |
@@ -47,5 +47,5 @@ release key and keep it out of the repo.**
 
 ## Credits
 
-Models: BioCLIP by Imageomics (MIT); Google AIY / TensorFlow (Apache 2.0), used for labels. Species list: iNaturalist. Species data: GBIF, IUCN Red List.
+Models: BioCLIP 2 by Imageomics (MIT); MobileCLIP-S1 by Apple; Google AIY / TensorFlow (Apache 2.0), used for labels. Species list: iNaturalist. Species data: GBIF, IUCN Red List.
 Summaries: Wikipedia (CC BY-SA 4.0).

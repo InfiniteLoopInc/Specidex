@@ -84,9 +84,10 @@ def main():
             sys.exit("ONNX export does not match PyTorch")
         from onnxruntime.quantization import QuantType, quantize_dynamic
         best = None
-        for opt in (dict(per_channel=True, op_types_to_quantize=["MatMul", "Gemm"]),
-                    dict(per_channel=False, op_types_to_quantize=["MatMul", "Gemm"]),
-                    dict(per_channel=True)):
+        # MobileCLIP is mostly convolutions, so shrink those too (MatMul-only left it at 72 MB).
+        for opt in (dict(per_channel=True, op_types_to_quantize=["Conv", "MatMul", "Gemm"]),
+                    dict(per_channel=False, op_types_to_quantize=["Conv", "MatMul", "Gemm"]),
+                    dict(per_channel=True, op_types_to_quantize=["MatMul", "Gemm"])):
             tmp = WORK / "visual_try.onnx"
             quantize_dynamic(str(fp32), str(tmp), weight_type=QuantType.QInt8, **opt)
             sims = [float(np.dot(r, onnx_embed(tmp, x))) for r, x in zip(ref, xs)]

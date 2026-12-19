@@ -149,7 +149,21 @@ def bioclip_embed(img):
     return out
 
 
-def bioclip_rank(embs, text=None):
+_COUNTRY_MASKS = {}
+
+
+def country_mask(country):
+    """1 for species recorded in the country (or with no country data), 0 otherwise."""
+    if country not in _COUNTRY_MASKS:
+        ids = bioclip()["meta"]["ids"]
+        _COUNTRY_MASKS[country] = np.array(
+            [0.0 if (i in SP and SP[i].get("countries") and country not in SP[i]["countries"]) else 1.0 for i in ids],
+            np.float32)
+    return _COUNTRY_MASKS[country]
+
+
+def bioclip_rank(embs, text=None, country=None, other=0.1):
+    """other: weight for species not recorded in the country (1 = ignore the country)."""
     b = bioclip()
     meta = b["meta"]
     text = b["text"] if text is None else text
@@ -158,6 +172,10 @@ def bioclip_rank(embs, text=None):
         logits = meta["logit_scale"] * (text @ e)
         p = np.exp(logits - logits.max())
         probs = probs + p / p.sum() / len(embs)
+    if country and other < 1:
+        m = country_mask(country)
+        probs = probs * (m + (1 - m) * other)
+        probs = probs / probs.sum()
     ranked = []
     for i in np.argsort(-probs)[:30]:
         sid = meta["ids"][i]
@@ -246,6 +264,28 @@ def get(url, as_json=True):
     return None
 
 
+INAT_DATASET = "50c9509d-22c7-4a22-a47d-8c48425ef4a7"  # iNaturalist research-grade observations on GBIF
+
+
+def gbif_photos(sci, n):
+    """iNaturalist research-grade photos via GBIF, with the country each was taken in."""
+    q = urllib.parse.urlencode({"scientificName": sci, "datasetKey": INAT_DATASET, "mediaType": "StillImage",
+                                "limit": 40})
+    d = get(f"https://api.gbif.org/v1/occurrence/search?{q}")
+    out = []
+    for o in (d or {}).get("results", []):
+        media = [m for m in o.get("media", []) if m.get("identifier")]
+        if not media or not o.get("countryCode"):
+            continue
+        if not (o.get("species") or o.get("scientificName", "")).lower().startswith(sci.lower()):
+            continue
+        url = media[0]["identifier"].replace("/original.", "/medium.")
+        out.append((url, o["countryCode"]))
+        if len(out) >= n:
+            break
+    return out
+
+
 def inat_photos(sci, n):
     q = urllib.parse.urlencode({
         "taxon_name": sci, "quality_grade": "research", "photos": "true",
@@ -322,8 +362,8 @@ def main():
     jobs = []
     for group, ids in pools.items():
         for sid in ids:
-            for url in inat_photos(sid, args.photos):
-                jobs.append((group, sid, url))
+            for url, country in gbif_photos(sid, args.photos):
+                jobs.append((group, sid, url, country))
     print(f"{len(jobs)} photos for {sum(len(v) for v in pools.values())} species")
 
     def load(job):
@@ -339,7 +379,8 @@ def main():
     old_rows, bio_rows, bio_time = [], [], []
     variants = text_variants() if has_bio else {}
     variant_rows = defaultdict(list)
-    for (group, sid, url), img in loaded:
+    country_rows = defaultdict(list)
+    for (group, sid, url, country), img in loaded:
         if group != "new to BioCLIP":
             old_rows.append(score(rank(img), sid, group, url, "current"))
         if has_bio:
@@ -350,6 +391,9 @@ def main():
             bio_rows.append(score(ranked, sid, group, url, "bioclip"))
             for style, text in variants.items():
                 variant_rows[style].append(score(bioclip_rank(embs, text), sid, group, url, style))
+            for other in (0.3, 0.1, 0.03, 0.0):
+                country_rows[other].append(score(bioclip_rank(embs, country=country, other=other), sid, group, url,
+                                                 f"country {other}"))
 
     groups = [g for g in pools if g != "new to BioCLIP"]
     lines = ["## Specidex accuracy test", "",
@@ -359,6 +403,18 @@ def main():
         lines += table(f"BioCLIP ({len(bioclip()['meta']['ids'])} species)", bio_rows, list(pools))
         lines += [f"BioCLIP time per photo on the test machine (3 zoom levels): "
                   f"{1000 * np.median(bio_time):.0f} ms median", ""]
+        if country_rows:
+            lines += ["### BioCLIP with a country hint (country where each photo was taken)", "",
+                      "Species not recorded in that country get their score multiplied by the weight.", "",
+                      "| Weight for other species | right | group-right | not-sure | wrong (any) | Top guess right | In top 3 |",
+                      "|---|---|---|---|---|---|---|"]
+            for other, rs in [(1.0, bio_rows)] + sorted(country_rows.items(), reverse=True):
+                c = Counter(r["outcome"] for r in rs)
+                n = max(1, len(rs))
+                lines.append(f"| {'no hint' if other == 1.0 else other} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
+                             f"{100*c['not-sure']/n:.0f}% | {100*(c['wrong']+c['group-wrong'])/n:.0f}% | "
+                             f"{100*sum(r['top1_right'] for r in rs)/n:.0f}% | {100*sum(r['top3_right'] for r in rs)/n:.0f}% |")
+            lines.append("")
         if variant_rows:
             lines += ["### BioCLIP description styles (all photos)", "",
                       "| Style | right | group-right | not-sure | wrong (any) | Top guess right | In top 3 |",

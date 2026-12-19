@@ -42,12 +42,13 @@ SECRETS = {
                     "a photo of a life-size Tyrannosaurus rex model.", "a photo of a T. rex dinosaur statue."],
     },
     "pteranodon": {
-        "search": ["Pteranodon model", "Pteranodon toy", "pterosaur sculpture", "pterosaur life-size model"],
+        "search": ["Pteranodon model", "Pteranodon toy", "Pteranodon statue", "pterosaur model museum",
+                   "pterosaur reconstruction", "Quetzalcoatlus model"],
         "prompts": ["a photo of a pterodactyl toy.", "a photo of a Pteranodon model.",
                     "a photo of a pterosaur sculpture hanging in a museum.", "a photo of a flying reptile model."],
     },
     "triceratops": {
-        "search": ["Triceratops toy", "Triceratops statue", "Triceratops model -skeleton", "Triceratops sculpture"],
+        "search": ["Triceratops toy", "Triceratops statue", "Triceratops sculpture", "Triceratops dinosaur park"],
         "prompts": ["a photo of a Triceratops toy.", "a photo of a Triceratops dinosaur model.",
                     "a photo of a Triceratops statue in a dinosaur park."],
     },
@@ -57,12 +58,14 @@ SECRETS = {
                     "a photo of a life-size woolly mammoth replica in a museum.", "a photo of a mammoth statue."],
     },
     "eastern_dragon": {
-        "search": ["dragon dance", "Chinese dragon parade", "Chinese dragon sculpture", "Chinese New Year dragon"],
+        "search": ["dragon dance", "dragon dance festival", "Chinese dragon statue", "Chinese New Year dragon",
+                   "dragon lantern", "dragon temple roof China"],
         "prompts": ["a photo of a Chinese dragon dance at a festival.", "a photo of a Chinese dragon decoration.",
                     "a photo of an East Asian dragon sculpture.", "a photo of a Lunar New Year dragon."],
     },
     "western_dragon": {
-        "search": ["dragon statue", "dragon sculpture Europe", "Welsh dragon", "dragon gargoyle"],
+        "search": ["dragon statue", "dragon sculpture", "flag of Wales", "dragon fountain", "Saint George dragon statue",
+                   "dragon toy"],
         "prompts": ["a photo of a statue of a European dragon with wings.", "a photo of a medieval dragon carving.",
                     "a photo of a winged dragon toy.", "a photo of the red dragon on the Welsh flag."],
     },
@@ -72,12 +75,13 @@ SECRETS = {
                     "a photo of a stuffed teddy bear on a bed.", "a photo of a teddy bear on a shelf."],
     },
     "rubber_duck": {
-        "search": ["rubber duck", "rubber duck toy", "yellow rubber duck"],
+        "search": ["rubber duck", "rubber ducks", "rubber duck toy", "bath duck", "giant rubber duck"],
         "prompts": ["a photo of a yellow rubber duck.", "a photo of a rubber duck bath toy.",
                     "a photo of a rubber ducky in a bathtub.", "a photo of a plastic toy duck."],
     },
     "unicorn": {
-        "search": ["unicorn plush", "unicorn toy", "unicorn statue", "unicorn figurine"],
+        "search": ["unicorn plush toy", "unicorn stuffed toy", "unicorn statue Scotland", "unicorn sculpture",
+                   "unicorn balloon", "unicorn figure toy"],
         "prompts": ["a photo of a unicorn toy.", "a photo of a plush unicorn with a horn.",
                     "a photo of a unicorn statue.", "a photo of a unicorn figurine with a rainbow mane."],
     },
@@ -92,7 +96,10 @@ REAL = {
     "elephant": ["a photo of an elephant.", "a photo of an elephant in a zoo."],
     "rhino": ["a photo of a rhinoceros."],
     "crocodile": ["a photo of a crocodile.", "a photo of an alligator."],
-    "flying bird": ["a photo of a bird flying.", "a photo of a pelican in flight.", "a photo of a gull flying."],
+    "flying bird": ["a photo of a bird flying.", "a photo of a pelican in flight.", "a photo of a gull flying.",
+                    "a photo of a heron flying.", "a photo of a frigatebird in the sky."],
+    "moth or bat": ["a photo of a moth.", "a photo of a bat.", "a photo of a butterfly."],
+    "water bird": ["a photo of a duck swimming.", "a photo of a moorhen.", "a photo of a bird on the water."],
     "animal": ["a photo of a wild animal.", "a photo of an animal in nature.", "a photo of a pet."],
     "plant": ["a photo of a plant.", "a photo of a flower.", "a photo of a tree."],
     "insect": ["a photo of an insect.", "a photo of a spider."],
@@ -129,6 +136,7 @@ def commons(query, n):
         "iiprop": "url", "iiurlwidth": 640,
     })
     d = get(f"https://commons.wikimedia.org/w/api.php?{q}")
+    time.sleep(1.5)  # be gentle: fast searches get rate-limited
     pages = ((d or {}).get("query") or {}).get("pages", {})
     return [p["imageinfo"][0]["thumburl"] for p in pages.values() if p.get("imageinfo") and p["imageinfo"][0].get("thumburl")]
 
@@ -221,6 +229,14 @@ class ClipSecrets:
         return p[:n], p[n:].max()
 
 
+def decide_combined(clip, bio, t, margin, veto):
+    """CLIP picks the secret; BioCLIP vetoes it if it's confident the photo shows a real species."""
+    got = decide(clip[0], clip[1], t, margin)
+    if got and bio[1] >= veto:
+        return None
+    return got
+
+
 def decide(sec, real, t, margin):
     i = int(np.argmax(sec))
     if sec[i] >= t and sec[i] >= margin * real:
@@ -235,7 +251,9 @@ def main():
     for key, s in SECRETS.items():
         urls = []
         for q in s["search"]:
-            urls += commons(q, 15)
+            got = commons(q, 15)
+            print(f"  {key}: '{q}' -> {len(got)} photos")
+            urls += got
         for u in list(dict.fromkeys(urls))[:40]:
             jobs.append(("secret", key, u))
     for group, taxa in LOOKALIKES.items():
@@ -289,6 +307,38 @@ def main():
                in zip(data, scores[name]) if kind != "secret" and decide(sec, real, 0.3, 1.0)]
         lines += ["", "Real animals given a secret at the loosest setting:"] + \
                  [f"- {lab} → **{got}** [photo]({u})" for lab, got, u in fps[:30]] + [""]
+
+    # CLIP + BioCLIP veto
+    lines += ["### clip + BioCLIP veto", "",
+              "| min prob | margin | veto if BioCLIP ≥ | secrets found | wrong secret | real animals awarded a secret |",
+              "|---|---|---|---|---|---|"]
+    best = None
+    for t in (0.3, 0.5, 0.7):
+        for m in (1.0, 2.0):
+            for v in (1.01, 0.6, 0.4, 0.25, 0.15):
+                hit = wrong = fp = npos = nneg = 0
+                for ((kind, label, _), _), b, c in zip(data, scores["bioclip"], scores["clip"]):
+                    got = decide_combined(c, b, t, m, v)
+                    if kind == "secret":
+                        npos += 1
+                        hit += got == label
+                        wrong += got is not None and got != label
+                    else:
+                        nneg += 1
+                        fp += got is not None
+                lines.append(f"| {t} | {m} | {'off' if v > 1 else v} | {100*hit/max(1,npos):.0f}% | "
+                             f"{100*wrong/max(1,npos):.0f}% | {fp} of {nneg} ({100*fp/max(1,nneg):.1f}%) |")
+                if fp == 0 and (best is None or hit > best[0]):
+                    best = (hit, t, m, v)
+    lines.append("")
+    if best:
+        _, t, m, v = best
+        per = defaultdict(Counter)
+        for ((kind, label, _), _), b, c in zip(data, scores["bioclip"], scores["clip"]):
+            if kind == "secret":
+                per[label][decide_combined(c, b, t, m, v) == label] += 1
+        lines += [f"Best setting with no false awards: min prob {t}, margin {m}, veto {v}. Per secret: " +
+                  ", ".join(f"{k} {per[k][True]}/{sum(per[k].values())}" for k in SECRETS), ""]
 
     # Contact sheet: every photo with both models' answers at (0.5, 2.0).
     cols, size = 10, 150

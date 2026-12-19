@@ -318,10 +318,15 @@ def get(url, as_json=True):
 INAT_DATASET = "50c9509d-22c7-4a22-a47d-8c48425ef4a7"  # iNaturalist research-grade observations on GBIF
 
 
+PHOTO_YEAR = os.environ.get("PHOTO_YEAR")  # e.g. 2026: only photos newer than the models' training data
+
+
 def gbif_photos(sci, n):
     """iNaturalist research-grade photos via GBIF, with the country each was taken in."""
-    q = urllib.parse.urlencode({"scientificName": sci, "datasetKey": INAT_DATASET, "mediaType": "StillImage",
-                                "limit": 40})
+    params = {"scientificName": sci, "datasetKey": INAT_DATASET, "mediaType": "StillImage", "limit": 40}
+    if PHOTO_YEAR:
+        params["year"] = PHOTO_YEAR
+    q = urllib.parse.urlencode(params)
     d = get(f"https://api.gbif.org/v1/occurrence/search?{q}")
     out = []
     for o in (d or {}).get("results", []):
@@ -454,7 +459,8 @@ def main():
 
     groups = [g for g in pools if g != "new to BioCLIP"]
     lines = ["## Specidex accuracy test", "",
-             f"{len(loaded)} research-grade iNaturalist photos, {args.photos} per species, seed {args.seed}.", ""]
+             f"{len(loaded)} research-grade iNaturalist photos, {args.photos} per species, seed {args.seed}"
+             + (f", taken in {PHOTO_YEAR}" if PHOTO_YEAR else "") + ".", ""]
     lines += table("Current models (TFLite)", old_rows, groups)
     if has_bio:
         lines += table(f"BioCLIP ({len(bioclip()['meta']['ids'])} species)", bio_rows, list(pools))

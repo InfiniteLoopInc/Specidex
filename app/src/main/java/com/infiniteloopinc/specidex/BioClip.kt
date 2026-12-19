@@ -54,7 +54,7 @@ class BioClip private constructor(
 
     fun id(row: Int): String = ids[row]
 
-    val size: Int get() = ids.size
+    val rowCount: Int get() = ids.size
 
     private fun embed(square: Bitmap): FloatArray {
         val img = if (square.width == size && square.height == size) square

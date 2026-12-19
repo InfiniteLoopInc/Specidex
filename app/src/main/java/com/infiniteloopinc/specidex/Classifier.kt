@@ -79,7 +79,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     private val countryWeights = HashMap<String, FloatArray>()
 
     private fun weightsFor(country: String, b: BioClip): FloatArray = countryWeights.getOrPut(country) {
-        FloatArray(b.size) { row ->
+        FloatArray(b.rowCount) { row ->
             val sp = db[b.id(row)]
             if (sp == null || sp.countries.isEmpty() || country in sp.countries) 1f else OTHER_COUNTRY_WEIGHT
         }

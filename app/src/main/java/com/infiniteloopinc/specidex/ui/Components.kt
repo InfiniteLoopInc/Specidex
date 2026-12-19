@@ -45,7 +45,9 @@ fun Modifier.rarityBorder(rarity: Rarity, width: Dp, shape: Shape): Modifier {
         animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
         label = "holoX",
     )
-    val colors = if (rarity == Rarity.LEGENDARY) {
+    val colors = if (rarity == Rarity.SECRET) {
+        listOf(Color(0xFFFF7EDB), Color(0xFF7DF9FF), Color(0xFFFFF3B0), Color(0xFFB36BFF), Color(0xFFFF7EDB))
+    } else if (rarity == Rarity.LEGENDARY) {
         listOf(Color(0xFFFFB703), Color(0xFFFFF3B0), Color(0xFFFB8500), Color(0xFFFFB703))
     } else {
         listOf(Color(0xFFB36BFF), Color(0xFF7DF9FF), Color(0xFFFF7EDB), Color(0xFFB36BFF))

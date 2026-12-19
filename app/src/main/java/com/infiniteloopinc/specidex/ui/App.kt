@@ -92,6 +92,8 @@ import com.infiniteloopinc.specidex.Images
 import com.infiniteloopinc.specidex.Identification
 import com.infiniteloopinc.specidex.PendingPhoto
 import com.infiniteloopinc.specidex.SpeciesDb
+import com.infiniteloopinc.specidex.Rarity
+import com.infiniteloopinc.specidex.Secrets
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.emojiOf
 import com.infiniteloopinc.specidex.kindOf
@@ -113,6 +115,7 @@ private sealed interface Screen {
     data object Unidentified : Screen
     data class Pending(val id: String) : Screen
     data class Preview(val speciesId: String) : Screen
+    data object SecretsList : Screen
 }
 
 @Composable
@@ -158,7 +161,9 @@ fun SpecidexApp() {
                 store, engine, openCamera,
                 onUnidentified = { screen = Screen.Unidentified },
                 onPreview = { screen = Screen.Preview(it) },
+                onSecrets = { screen = Screen.SecretsList },
             ) { screen = Screen.Card(it.id, false) }
+            Screen.SecretsList -> SecretsScreen(store, onBack = { screen = Screen.Home }) { screen = Screen.Card(it.id, false) }
             is Screen.Preview -> {
                 val e = engine
                 val sp = e?.db?.get(s.speciesId)
@@ -228,6 +233,7 @@ private fun HomeScreen(
     onCamera: () -> Unit,
     onUnidentified: () -> Unit,
     onPreview: (String) -> Unit,
+    onSecrets: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
@@ -242,7 +248,8 @@ private fun HomeScreen(
     val db = engine?.db
     val best = remember(store.catches) { store.bestPerSpecies() }
     val caughtById = remember(best) { best.associateBy { it.speciesId } }
-    val found = best.count { !it.speciesId.startsWith("taxon:") } // exact species only
+    val found = best.count { !it.speciesId.startsWith("taxon:") && !it.speciesId.startsWith(Secrets.PREFIX) } // exact species only
+    val secretsFound = best.count { it.speciesId.startsWith(Secrets.PREFIX) }
     val catchableTotal = remember(db) { db?.species?.values?.count { Classifier.isSpecies(it) } ?: 0 }
     fun inGroup(sp: Species?) = filter.groups == null || (sp?.group ?: "other") in filter.groups!!
 
@@ -255,7 +262,8 @@ private fun HomeScreen(
         countrySpecies?.sortedWith(
             compareBy<Species>({ it.id !in caughtById }, { it.rarity.ordinal }, { it.common })
         )?.map { it to caughtById[it.id] }
-            ?: best.map { db?.get(it.speciesId) to it }.filter { inGroup(it.first) }
+            ?: best.filterNot { it.speciesId.startsWith(Secrets.PREFIX) } // secrets live in their own section
+                .map { db?.get(it.speciesId) to it }.filter { inGroup(it.first) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -286,6 +294,22 @@ private fun HomeScreen(
                     "$got of $total " + (if (filter == GroupFilter.ALL) "species" else filter.label.lowercase()) + " found $where",
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
                 )
+            }
+            if (secretsFound > 0) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Rarity.SECRET.color.copy(alpha = 0.16f))
+                        .clickable(onClick = onSecrets)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("🔮  Secrets", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text("$secretsFound of ${Secrets.all.size} found  ›", color = Muted, fontSize = 13.sp)
+                }
             }
             if (store.pending.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -499,7 +523,7 @@ private fun PreviewScreen(sp: Species, engine: Engine, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RarityBadge(sp.rarity)
                     Spacer(Modifier.weight(1f))
-                    Text("★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
+                    Text(if (sp.rarity == Rarity.SECRET) "✨ just for fun" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -589,6 +613,57 @@ private fun MiniCard(c: Catch, name: String, rarity: com.infiniteloopinc.specide
     }
 }
 
+/** Country used as an identification hint: the one picked in the menu, else the phone's region setting. */
+private fun hintCountry(context: Context, db: SpeciesDb): String? {
+    val picked = context.getSharedPreferences("specidex", Context.MODE_PRIVATE).getString("country", null)
+    if (picked != null) return picked
+    val region = Locale.getDefault().country.uppercase()
+    return region.takeIf { it.length == 2 && db.byCountry.containsKey(it) }
+}
+
+// ------------------------------------------------------------------ Secrets
+
+@Composable
+private fun SecretsScreen(store: CatchStore, onBack: () -> Unit, onOpen: (Catch) -> Unit) {
+    val caught = remember(store.catches) {
+        store.bestPerSpecies().filter { it.speciesId.startsWith(Secrets.PREFIX) }.associateBy { it.speciesId }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopRow(onBack, "Secrets")
+        Text(
+            "Hidden catches, just for fun: no points. ${caught.size} of ${Secrets.all.size} found.",
+            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(Secrets.all, key = { it.key }) { s ->
+                val c = caught[Secrets.PREFIX + s.key]
+                if (c != null) {
+                    MiniCard(c, s.name, Rarity.SECRET) { onOpen(c) }
+                } else {
+                    val shape = RoundedCornerShape(12.dp)
+                    Column(
+                        Modifier
+                            .clip(shape)
+                            .background(CardBg.copy(alpha = 0.55f))
+                            .border(1.dp, Rarity.SECRET.color.copy(alpha = 0.35f), shape)
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                            Text("?", fontSize = 40.sp, fontWeight = FontWeight.Black, color = Rarity.SECRET.color.copy(alpha = 0.4f))
+                        }
+                        Text("???", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(Rarity.SECRET.color.copy(alpha = 0.35f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Identify
 
 @Composable
@@ -625,7 +700,8 @@ private fun IdentifyScreen(
     LaunchedEffect(bitmap, engine) {
         val b = bitmap ?: return@LaunchedEffect
         val e = engine ?: return@LaunchedEffect
-        result = withContext(Dispatchers.Default) { e.classifier.identify(b) }
+        val country = hintCountry(context, e.db)
+        result = withContext(Dispatchers.Default) { e.classifier.identify(b, country) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -668,6 +744,13 @@ private fun IdentifyScreen(
                     RetakeButton(onRetake)
                 }
                 else -> {
+                    if (r.secret != null) {
+                        Text(
+                            "🔮  Secret found!",
+                            fontSize = 22.sp, fontWeight = FontWeight.Black, color = Rarity.SECRET.color,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving) {
                         val photo = bitmap ?: return@ResultCard
                         saving = true
@@ -698,6 +781,12 @@ private fun IdentifyScreen(
                         ) { Text("Keep it in Unidentified instead") }
                     }
                 }
+            }
+            r?.country?.takeIf { r.secret == null }?.let { code ->
+                Text(
+                    "Country hint: ${flag(code)} ${countryName(code)}. Change it with the country menu on the home screen.",
+                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
+                )
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -749,7 +838,16 @@ private fun ResultCard(cand: Candidate, exact: Boolean, owned: Boolean, enabled:
             modifier = Modifier.fillMaxWidth().height(54.dp),
             colors = ButtonDefaults.buttonColors(containerColor = sp.rarity.color, contentColor = Color(0xFF111111)),
             shape = RoundedCornerShape(14.dp),
-        ) { Text(if (owned) "Add photo" else "Catch it!", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        ) {
+            Text(
+                when {
+                    owned -> "Add photo"
+                    sp.rarity == Rarity.SECRET -> "Collect it!"
+                    else -> "Catch it!"
+                },
+                fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
@@ -796,6 +894,7 @@ private fun PendingScreen(
     onCaught: (Catch) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Identification?>(null) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
@@ -832,7 +931,7 @@ private fun PendingScreen(
                             val b = withContext(Dispatchers.IO) { Images.decodeFile(p.photo, 1600) }
                             photo = b
                             result = if (b == null) Identification(null, false, emptyList())
-                            else withContext(Dispatchers.Default) { e.classifier.identify(b) }
+                            else withContext(Dispatchers.Default) { e.classifier.identify(b, hintCountry(context, e.db)) }
                             scanning = false
                         }
                     },
@@ -905,9 +1004,14 @@ private fun CardScreen(
             Centered { Text("Unknown species: ${c.speciesId}", color = Muted) }
         } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (fresh) {
-                val newSpecies = c.points > 0
+                val isSecret = sp.rarity == Rarity.SECRET
+                val newSpecies = c.points > 0 || (isSecret && store.sightings(sp.id) == 1)
                 Text(
-                    if (newSpecies) "New species!  +${c.points} points" else "Already in your Specidex: photo added",
+                    when {
+                        isSecret && newSpecies -> "🔮 Secret found! Just for fun: no points"
+                        newSpecies -> "New species!  +${c.points} points"
+                        else -> "Already in your Specidex: photo added"
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
@@ -936,7 +1040,7 @@ private fun CardScreen(
                     Spacer(Modifier.width(8.dp))
                     RarityBadge(sp.rarity)
                     Spacer(Modifier.weight(1f))
-                    Text("★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
+                    Text(if (sp.rarity == Rarity.SECRET) "✨ just for fun" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 PhotoFile(

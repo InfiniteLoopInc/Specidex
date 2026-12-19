@@ -68,7 +68,7 @@ jobs:
       - name: Install BioCLIP tools
         run: |
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install open_clip_torch onnx onnxruntime onnxscript pillow numpy
+          pip install -U open_clip_torch timm onnx onnxruntime onnxscript pillow numpy
 
       - name: Restore BioCLIP export
         uses: actions/cache/restore@v4
@@ -85,6 +85,23 @@ jobs:
         with:
           path: tools/.bioclip_cache
           key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
+
+      # Secret catches (MobileCLIP-S1)
+      - name: Restore secrets export
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/.secrets_cache
+          key: secrets-${{ hashFiles('tools/secrets_export.py', 'tools/secrets_test.py') }}-${{ github.run_id }}
+          restore-keys: secrets-${{ hashFiles('tools/secrets_export.py', 'tools/secrets_test.py') }}-
+
+      - name: Export secret detector
+        run: python tools/secrets_export.py
+
+      - name: Save secrets export
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.secrets_cache
+          key: secrets-${{ hashFiles('tools/secrets_export.py', 'tools/secrets_test.py') }}-${{ github.run_id }}
 
       # The older TFLite models are only needed for their labels when BioCLIP is in the app.
       - name: Leave TFLite models out of the APK

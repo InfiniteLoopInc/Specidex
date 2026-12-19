@@ -54,6 +54,8 @@ class BioClip private constructor(
 
     fun id(row: Int): String = ids[row]
 
+    val size: Int get() = ids.size
+
     private fun embed(square: Bitmap): FloatArray {
         val img = if (square.width == size && square.height == size) square
         else Bitmap.createScaledBitmap(square, size, size, true)
@@ -123,7 +125,7 @@ class BioClip private constructor(
             )
         }
 
-        private fun halfToFloat(h: Short): Float {
+        fun halfToFloat(h: Short): Float {
             val bits = h.toInt() and 0xFFFF
             val sign = bits and 0x8000
             val exponent = (bits ushr 10) and 0x1F

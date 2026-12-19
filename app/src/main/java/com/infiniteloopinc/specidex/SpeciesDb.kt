@@ -44,7 +44,11 @@ class SpeciesDb(
     fun funFact(sp: Species): Pair<String, Boolean>? =
         sp.fact?.let { it to false } ?: sp.family?.let { f -> familyFacts[f]?.let { it to true } }
 
-    operator fun get(id: String): Species? = species[id] ?: if (id.startsWith("taxon:")) parseTaxon(id) else null
+    operator fun get(id: String): Species? = species[id] ?: when {
+        id.startsWith("taxon:") -> parseTaxon(id)
+        id.startsWith(Secrets.PREFIX) -> Secrets.species(id)
+        else -> null
+    }
 
     /** A catch for a whole family/order/class when the exact species is unclear. */
     fun taxon(rank: String, name: String, example: Species, label: String? = null): Species {

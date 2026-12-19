@@ -7,12 +7,13 @@ enum class Rarity(val label: String, val color: Color, val points: Int) {
     UNCOMMON("Uncommon", Color(0xFF52B788), 25),
     RARE("Rare", Color(0xFF4EA8DE), 60),
     EPIC("Epic", Color(0xFFB36BFF), 150),
-    LEGENDARY("Legendary", Color(0xFFFFB703), 400);
+    LEGENDARY("Legendary", Color(0xFFFFB703), 400),
+    SECRET("Secret", Color(0xFFFF7EDB), 0);
 
-    val shiny: Boolean get() = this == EPIC || this == LEGENDARY
+    val shiny: Boolean get() = this == EPIC || this == LEGENDARY || this == SECRET
 
     companion object {
-        fun fromTier(t: Int): Rarity = entries[t.coerceIn(0, entries.size - 1)]
+        fun fromTier(t: Int): Rarity = entries[t.coerceIn(0, LEGENDARY.ordinal)]
     }
 }
 
@@ -87,7 +88,7 @@ fun kindOf(sp: Species): String? = when (sp.order) {
     }
 }
 
-fun emojiOf(sp: Species): String = when (sp.order) {
+fun emojiOf(sp: Species): String = Secrets.byKey[sp.id.removePrefix(Secrets.PREFIX)]?.emoji ?: when (sp.order) {
     "Lepidoptera" -> "🦋"
     "Coleoptera" -> "🪲"
     "Hymenoptera" -> if (sp.family == "Formicidae") "🐜" else "🐝"

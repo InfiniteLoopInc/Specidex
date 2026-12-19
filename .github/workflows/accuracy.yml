@@ -17,6 +17,9 @@ on:
       new_species:
         description: Extra species only BioCLIP knows (flies, spiders, fungi…)
         default: "60"
+      bioclip2:
+        description: Also test BioCLIP 2 (slow; type 1 to enable, leave empty to skip)
+        default: "1"
 
 jobs:
   test:
@@ -80,6 +83,8 @@ jobs:
           key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
 
       - name: Run accuracy test
+        env:
+          BIOCLIP2: ${{ inputs.bioclip2 }}
         run: >
           python tools/eval_accuracy.py
           --per-group ${{ inputs.per_group }}

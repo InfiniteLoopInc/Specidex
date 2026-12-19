@@ -26,6 +26,10 @@ data class Identification(
     val candidate: Candidate?,
     val exact: Boolean,
     val alternatives: List<Candidate>,
+    /** Key of a secret catch (see Secrets), when the photo shows one. */
+    val secret: String? = null,
+    /** Country used as a hint, if any. */
+    val country: String? = null,
 )
 
 /** Which models to run. Only AUTO is offered in the app so players can't steer the answer. */
@@ -64,6 +68,23 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
     val usesBioClip: Boolean get() = bio != null
 
+    private val secrets: SecretDetector? = try {
+        SecretDetector.load(context)
+    } catch (e: Throwable) {
+        android.util.Log.e("Specidex", "Secret detector failed to load", e)
+        null
+    }
+
+    /** Per-row weights for a country: species not recorded there count for less. */
+    private val countryWeights = HashMap<String, FloatArray>()
+
+    private fun weightsFor(country: String, b: BioClip): FloatArray = countryWeights.getOrPut(country) {
+        FloatArray(b.size) { row ->
+            val sp = db[b.id(row)]
+            if (sp == null || sp.countries.isEmpty() || country in sp.countries) 1f else OTHER_COUNTRY_WEIGHT
+        }
+    }
+
     init {
         val files = if (bio != null) emptySet() else context.assets.list("models")?.toSet() ?: emptySet()
         for (name in listOf("birds", "insects", "plants", "general")) {
@@ -93,8 +114,17 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     @Synchronized
-    fun identify(bitmap: Bitmap): Identification {
-        val ranked = rank(bitmap, Mode.AUTO)
+    fun identify(bitmap: Bitmap, country: String? = null): Identification {
+        secrets?.detect(bitmap)?.let { (key, score) ->
+            val sp = db[Secrets.PREFIX + key]
+            if (sp != null) return Identification(Candidate(sp, null, score), true, emptyList(), secret = key)
+        }
+        val ranked = rank(bitmap, Mode.AUTO, country)
+        val found = identifySpecies(ranked)
+        return found.copy(country = country)
+    }
+
+    private fun identifySpecies(ranked: List<Candidate>): Identification {
         if (ranked.isEmpty()) return Identification(null, false, emptyList())
 
         // Only species-level labels can be an exact answer. Broad labels from the general
@@ -132,12 +162,19 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         return Identification(null, false, ranked)
     }
 
-    private fun rank(bitmap: Bitmap, mode: Mode): List<Candidate> {
+    private fun rank(bitmap: Bitmap, mode: Mode, country: String? = null): List<Candidate> {
         // Look at the photo at three zoom levels and average: small subjects
         // (a moth on a wall) are recognised much better when zoomed in.
         val crops = ZOOMS.map { shrink(centerCrop(bitmap, it), 224) }
         bio?.let { b ->
             val probs = b.probabilities(crops)
+            if (country != null) {
+                // Favour species recorded in the chosen country (accuracy test: right answers 36% -> 44%).
+                val w = weightsFor(country, b)
+                var total = 0f
+                for (i in probs.indices) { probs[i] *= w[i]; total += probs[i] }
+                if (total > 0f) for (i in probs.indices) probs[i] /= total
+            }
             crops.forEach { if (it !== bitmap) it.recycle() }
             val ranked = ArrayList<Candidate>()
             for (row in probs.indices.sortedByDescending { probs[it] }.take(30)) {
@@ -278,6 +315,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
 
     override fun close() {
         bio?.close()
+        secrets?.close()
         models.values.forEach { it.interpreter.close() }
         models.clear()
     }
@@ -295,6 +333,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         }
 
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
+        private const val OTHER_COUNTRY_WEIGHT = 0.1f
         private const val MIN_CONFIDENCE = 0.5f
         private const val MIN_LEAD = 1.6f
 

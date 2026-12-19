@@ -14,6 +14,7 @@ import io
 import json
 import os
 import random
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -194,6 +195,56 @@ def text_variants():
         return {}
     dim = bioclip()["meta"]["dim"]
     return {p.stem: np.fromfile(p, dtype="<f2").astype(np.float32).reshape(-1, dim) for p in sorted(d.glob("*.bin"))}
+
+
+# --- BioCLIP 2 (candidate upgrade, full precision, PyTorch) -------------------------------
+BIO2 = None
+
+
+def bioclip2():
+    global BIO2
+    if BIO2 is None:
+        import torch
+        import open_clip
+        sys.path.insert(0, str(ROOT / "tools"))
+        from bioclip_export import prompts
+        torch.set_num_threads(os.cpu_count() or 2)
+        model, _, pre = open_clip.create_model_and_transforms("hf-hub:imageomics/bioclip-2")
+        tok = open_clip.get_tokenizer("hf-hub:imageomics/bioclip-2")
+        model.eval()
+        ids = [i for i in bioclip()["meta"]["ids"] if not i.startswith("_none:")]
+        rows = []
+        with torch.no_grad():
+            texts = [prompts(i, SP[i])["mixed"] for i in ids]
+            for k in range(0, len(texts), 256):
+                t = model.encode_text(tok(texts[k:k + 256]))
+                rows.append((t / t.norm(dim=-1, keepdim=True)).numpy())
+        n = sum(p.numel() for p in model.visual.parameters())
+        BIO2 = {"model": model, "pre": pre, "ids": ids, "text": np.concatenate(rows),
+                "scale": float(model.logit_scale.exp()), "params": n}
+        print(f"BioCLIP 2: image encoder {n/1e6:.0f}M parameters, {len(ids)} species")
+    return BIO2
+
+
+def bioclip2_rank(img, country=None, other=0.1):
+    import torch
+    b = bioclip2()
+    probs = 0
+    with torch.no_grad():
+        for c in crops(img):
+            e = b["model"].encode_image(b["pre"](c)[None])
+            e = (e / e.norm(dim=-1, keepdim=True))[0].numpy()
+            lg = b["scale"] * (b["text"] @ e)
+            q = np.exp(lg - lg.max())
+            probs = probs + q / q.sum() / len(ZOOMS)
+    if country and other < 1:
+        m = np.array([0.0 if (SP[i].get("countries") and country not in SP[i]["countries"]) else 1.0 for i in b["ids"]],
+                     np.float32)
+        probs = probs * (m + (1 - m) * other)
+        probs = probs / probs.sum()
+    ranked = [(b["ids"][i], float(probs[i])) for i in np.argsort(-probs)[:30]]
+    top = ranked[0][1]
+    return [(r, s) for r, s in ranked if s >= top * CUTOFF][:6]
 
 
 SPECIES_RANKS = {"SPECIES", "SUBSPECIES", "VARIETY", "FORM"}
@@ -380,6 +431,7 @@ def main():
     variants = text_variants() if has_bio else {}
     variant_rows = defaultdict(list)
     country_rows = defaultdict(list)
+    bio2_time = []
     for (group, sid, url, country), img in loaded:
         if group != "new to BioCLIP":
             old_rows.append(score(rank(img), sid, group, url, "current"))
@@ -391,6 +443,11 @@ def main():
             bio_rows.append(score(ranked, sid, group, url, "bioclip"))
             for style, text in variants.items():
                 variant_rows[style].append(score(bioclip_rank(embs, text), sid, group, url, style))
+            if os.environ.get("BIOCLIP2"):
+                t0 = time.time()
+                country_rows["bioclip2"].append(score(bioclip2_rank(img), sid, group, url, "bioclip2"))
+                bio2_time.append(time.time() - t0)
+                country_rows["bioclip2+country"].append(score(bioclip2_rank(img, country), sid, group, url, "bioclip2+c"))
             for other in (0.3, 0.1, 0.03, 0.0):
                 country_rows[other].append(score(bioclip_rank(embs, country=country, other=other), sid, group, url,
                                                  f"country {other}"))
@@ -408,12 +465,18 @@ def main():
                       "Species not recorded in that country get their score multiplied by the weight.", "",
                       "| Weight for other species | right | group-right | not-sure | wrong (any) | Top guess right | In top 3 |",
                       "|---|---|---|---|---|---|---|"]
-            for other, rs in [(1.0, bio_rows)] + sorted(country_rows.items(), reverse=True):
+            nums = sorted(((k, v) for k, v in country_rows.items() if not isinstance(k, str)), reverse=True)
+            named = [(k, v) for k, v in country_rows.items() if isinstance(k, str)]
+            for other, rs in [(1.0, bio_rows)] + nums + named:
                 c = Counter(r["outcome"] for r in rs)
                 n = max(1, len(rs))
-                lines.append(f"| {'no hint' if other == 1.0 else other} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
+                label = {"bioclip2": "**BioCLIP 2**, no hint", "bioclip2+country": "**BioCLIP 2** + country 0.1"}.get(other, other)
+                lines.append(f"| {'no hint' if other == 1.0 else label} | {100*c['right']/n:.0f}% | {100*c['group-right']/n:.0f}% | "
                              f"{100*c['not-sure']/n:.0f}% | {100*(c['wrong']+c['group-wrong'])/n:.0f}% | "
                              f"{100*sum(r['top1_right'] for r in rs)/n:.0f}% | {100*sum(r['top3_right'] for r in rs)/n:.0f}% |")
+            if bio2_time:
+                lines.append(f"\nBioCLIP 2: {bioclip2()['params']/1e6:.0f}M-parameter image encoder (~{bioclip2()['params']/1e6:.0f} MB at 8-bit); "
+                             f"{1000*np.median(bio2_time):.0f} ms per photo on the test machine (full precision, 3 zoom levels)")
             lines.append("")
         if variant_rows:
             lines += ["### BioCLIP description styles (all photos)", "",

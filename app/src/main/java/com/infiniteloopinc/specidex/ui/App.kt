@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +100,7 @@ import com.infiniteloopinc.specidex.SpeciesDb
 import com.infiniteloopinc.specidex.Rarity
 import com.infiniteloopinc.specidex.Secrets
 import com.infiniteloopinc.specidex.Species
+import com.infiniteloopinc.specidex.Tracking
 import com.infiniteloopinc.specidex.emojiOf
 import com.infiniteloopinc.specidex.kindOf
 import com.infiniteloopinc.specidex.iucnName
@@ -114,7 +117,7 @@ class Engine(val db: SpeciesDb, val classifier: Classifier)
 private sealed interface Screen {
     data object Home : Screen
     data class Identify(val uri: Uri) : Screen
-    data class Card(val catchId: String, val fresh: Boolean) : Screen
+    data class Card(val catchId: String, val fresh: Boolean, val trackedDown: Boolean = false) : Screen
     data object Unidentified : Screen
     data class Pending(val id: String) : Screen
     data class Preview(val speciesId: String) : Screen
@@ -125,6 +128,7 @@ private sealed interface Screen {
 fun SpecidexApp() {
     val context = LocalContext.current
     val store = remember { CatchStore(context) }
+    val tracking = remember { Tracking(context) }
     val engine by produceState<Engine?>(null) {
         value = withContext(Dispatchers.Default) {
             val db = SpeciesDb.load(context)
@@ -161,7 +165,7 @@ fun SpecidexApp() {
     ) {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
-                store, engine, openCamera,
+                store, engine, tracking, openCamera,
                 onUnidentified = { screen = Screen.Unidentified },
                 onPreview = { screen = Screen.Preview(it) },
                 onSecrets = { screen = Screen.SecretsList },
@@ -171,7 +175,7 @@ fun SpecidexApp() {
                 val e = engine
                 val sp = e?.db?.get(s.speciesId)
                 if (e == null || sp == null) LaunchedEffect(Unit) { screen = Screen.Home }
-                else PreviewScreen(sp, e, onBack = { screen = Screen.Home })
+                else PreviewScreen(sp, e, tracking, onBack = { screen = Screen.Home })
             }
             Screen.Unidentified -> UnidentifiedScreen(
                 store,
@@ -186,7 +190,7 @@ fun SpecidexApp() {
                     PendingScreen(
                         p, engine, store,
                         onBack = { screen = Screen.Unidentified },
-                        onCaught = { screen = Screen.Card(it.id, true) },
+                        onCaught = { screen = Screen.Card(it.id, true, tracking.remove(it.speciesId)) },
                     )
                 }
             }
@@ -196,7 +200,7 @@ fun SpecidexApp() {
                 store = store,
                 onBack = { screen = Screen.Home },
                 onRetake = openCamera,
-                onCaught = { screen = Screen.Card(it.id, true) },
+                onCaught = { screen = Screen.Card(it.id, true, tracking.remove(it.speciesId)) },
             )
             is Screen.Card -> {
                 val c = store.catches.firstOrNull { it.id == s.catchId }
@@ -204,7 +208,12 @@ fun SpecidexApp() {
                 if (c == null || e == null) {
                     LaunchedEffect(Unit) { screen = Screen.Home }
                 } else {
-                    CardScreen(c, s.fresh, e, store, onBack = { screen = Screen.Home }, onDeleted = { screen = Screen.Home })
+                    CardScreen(
+                        c, s.fresh, s.trackedDown, e, store,
+                        onBack = { screen = Screen.Home },
+                        onDeleted = { screen = Screen.Home },
+                        onOpen = { screen = Screen.Card(it.id, false) },
+                    )
                 }
             }
         }
@@ -233,6 +242,7 @@ private fun countryName(code: String): String = Locale("", code).displayCountry.
 private fun HomeScreen(
     store: CatchStore,
     engine: Engine?,
+    tracking: Tracking,
     onCamera: () -> Unit,
     onUnidentified: () -> Unit,
     onPreview: (String) -> Unit,
@@ -267,6 +277,20 @@ private fun HomeScreen(
         )?.map { it to caughtById[it.id] }
             ?: best.filterNot { it.speciesId.startsWith(Secrets.PREFIX) } // secrets live in their own section
                 .map { db?.get(it.speciesId) to it }.filter { inGroup(it.first) }
+    }
+    // Species being tracked that aren't caught yet.
+    val trackedSpecies = remember(db, tracking.ids, caughtById, filter) {
+        if (db == null) emptyList() else tracking.ids.mapNotNull { db[it] }.filter { it.id !in caughtById && inGroup(it) }
+    }
+    // Easy targets: the most-recorded species not caught yet, in the chosen country or worldwide.
+    val lookFor = remember(db, country, caughtById, filter) {
+        if (db == null) emptyList() else {
+            val pool = country?.let { db.byCountry[it].orEmpty() } ?: db.species.values
+            pool.asSequence()
+                .filter { Classifier.isSpecies(it) && it.rarity != Rarity.SECRET && it.id !in caughtById && inGroup(it) }
+                .sortedByDescending { it.occ ?: 0L }
+                .take(12).toList()
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -370,7 +394,7 @@ private fun HomeScreen(
                 engine.db.species.isEmpty() -> Centered {
                     Text("Species data is missing from this build.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
-                dexItems.isEmpty() -> Centered {
+                dexItems.isEmpty() && trackedSpecies.isEmpty() && lookFor.isEmpty() -> Centered {
                     Text("🔍", fontSize = 48.sp)
                     Text(
                         when {
@@ -387,10 +411,42 @@ private fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                    if (trackedSpecies.isNotEmpty()) {
+                        item(key = "tracking", span = full) {
+                            Shelf("🐾  Tracking", "${trackedSpecies.size}", trackedSpecies, tracking, onPreview)
+                        }
+                    }
+                    if (lookFor.isNotEmpty()) {
+                        item(key = "lookfor", span = full) {
+                            Shelf(
+                                "👀  Look for",
+                                if (country != null) "common in ${countryName(country!!)}" else "common worldwide",
+                                lookFor, tracking, onPreview,
+                            )
+                        }
+                    }
+                    if (trackedSpecies.isNotEmpty() || lookFor.isNotEmpty()) {
+                        item(key = "dexheader", span = full) {
+                            Text(
+                                if (country != null) "All species in ${countryName(country!!)}" else "Your Specidex",
+                                fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                    if (dexItems.isEmpty()) {
+                        item(key = "empty", span = full) {
+                            Text(
+                                if (best.isEmpty()) "Take a photo of an animal, bug or plant to catch your first species." else "Nothing in this group yet.",
+                                color = Muted, fontSize = 13.sp,
+                            )
+                        }
+                    }
                     items(dexItems, key = { (sp, c) -> c?.id ?: sp!!.id }) { (sp, c) ->
                         when {
                             c != null && sp != null -> MiniCard(c, sp.common, sp.rarity) { onOpen(c) }
-                            sp != null -> LockedCard(sp) { onPreview(sp.id) }
+                            sp != null -> LockedCard(sp, tracked = sp.id in tracking) { onPreview(sp.id) }
                         }
                     }
                 }
@@ -479,12 +535,30 @@ private fun CountryRow(flag: String, name: String, detail: String, onClick: () -
     }
 }
 
+/** A titled, sideways-scrolling row of species you haven't caught. */
+@Composable
+private fun Shelf(title: String, detail: String, list: List<Species>, tracking: Tracking, onPreview: (String) -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.width(8.dp))
+            Text(detail, fontSize = 12.sp, color = Muted)
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(list, key = { it.id }) { sp ->
+                LockedCard(sp, Modifier.width(104.dp), tracked = sp.id in tracking) { onPreview(sp.id) }
+            }
+        }
+    }
+}
+
 /** A species you haven't caught yet: name and rarity, no photo. */
 @Composable
-private fun LockedCard(sp: Species, onClick: () -> Unit) {
+private fun LockedCard(sp: Species, modifier: Modifier = Modifier, tracked: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier
+        modifier
             .clip(shape)
             .background(CardBg.copy(alpha = 0.55f))
             .border(1.dp, sp.rarity.color.copy(alpha = 0.45f), shape)
@@ -495,6 +569,7 @@ private fun LockedCard(sp: Species, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(emojiOf(sp), fontSize = 34.sp, modifier = Modifier.alpha(0.3f))
+            if (tracked) Text("🐾", fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Text(
             sp.common,
@@ -510,7 +585,8 @@ private fun LockedCard(sp: Species, onClick: () -> Unit) {
 
 /** Info for a species you haven't caught yet. */
 @Composable
-private fun PreviewScreen(sp: Species, engine: Engine, onBack: () -> Unit) {
+private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBack: () -> Unit) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         TopRow(onBack, "Not caught yet")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -546,8 +622,25 @@ private fun PreviewScreen(sp: Species, engine: Engine, onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
             }
+            Spacer(Modifier.height(12.dp))
+            val tracked = sp.id in tracking
+            val onToggle = {
+                if (!tracking.toggle(sp.id)) {
+                    Toast.makeText(context, "You can track up to ${Tracking.MAX} species", Toast.LENGTH_SHORT).show()
+                }
+            }
+            if (tracked) {
+                OutlinedButton(onClick = onToggle, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text("🐾  Tracking · tap to stop")
+                }
+            } else {
+                Button(onClick = onToggle, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text("🐾  Track this species", fontWeight = FontWeight.Bold)
+                }
+            }
             Text(
-                "Take a photo of one to add it to your Specidex.",
+                if (tracked) "It's on your home screen under Tracking until you catch it."
+                else "Take a photo of one to add it to your Specidex. Track it to keep it on your home screen.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(vertical = 12.dp)
             )
         }
@@ -1033,10 +1126,12 @@ private fun PendingScreen(
 private fun CardScreen(
     c: Catch,
     fresh: Boolean,
+    trackedDown: Boolean,
     engine: Engine,
     store: CatchStore,
     onBack: () -> Unit,
     onDeleted: () -> Unit,
+    onOpen: (Catch) -> Unit,
 ) {
     val sp = engine.db[c.speciesId]
     var confirmDelete by remember { mutableStateOf(false) }
@@ -1056,6 +1151,7 @@ private fun CardScreen(
                 Text(
                     when {
                         isSecret && newSpecies -> "🔮 Secret found! Just for fun: no points"
+                        trackedDown && newSpecies -> "🐾 Tracked down!  +${c.points} points"
                         newSpecies -> "New species!  +${c.points} points"
                         else -> "Already in your Specidex: photo added"
                     },
@@ -1069,6 +1165,7 @@ private fun CardScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
+                if (!newSpecies) PhotoChoice(c, store)
             }
 
             val shape = RoundedCornerShape(22.dp)
@@ -1120,6 +1217,7 @@ private fun CardScreen(
                     fontSize = 12.sp, color = Muted,
                 )
             }
+            if (!fresh) YourPhotos(c, store, onOpen)
             Text(
                 "Summary from Wikipedia (CC BY-SA). Records and status from GBIF / IUCN.",
                 fontSize = 10.sp, color = Muted, modifier = Modifier.padding(vertical = 12.dp)
@@ -1141,6 +1239,79 @@ private fun CardScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** After a repeat catch: keep the card's photo or use the new one. */
+@Composable
+private fun PhotoChoice(new: Catch, store: CatchStore) {
+    val current = remember(store.catches) { store.cardPhoto(new.speciesId) }
+    val old = remember { store.photosOf(new.speciesId).firstOrNull { it.cover && it.id != new.id } } ?: return
+    val usingNew = current?.id == new.id
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(12.dp)
+    ) {
+        Text("Which photo goes on the card?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(old to "Keep current", new to "Use new").forEach { (photo, label) ->
+                val chosen = (photo.id == new.id) == usingNew
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Muted.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .clickable { store.setCover(photo) }
+                ) {
+                    PhotoFile(photo.thumb, 360, Modifier.fillMaxWidth().aspectRatio(1f))
+                    Text(
+                        (if (chosen) "✓ " else "") + label,
+                        fontSize = 13.sp, fontWeight = if (chosen) FontWeight.Bold else null,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().padding(6.dp), textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        Text("You keep both photos either way.", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Every photo of this species, with a way to pick the one on the card. */
+@Composable
+private fun YourPhotos(open: Catch, store: CatchStore, onOpen: (Catch) -> Unit) {
+    val photos = remember(store.catches) { store.photosOf(open.speciesId) }
+    val cardId = remember(store.catches) { store.cardPhoto(open.speciesId)?.id }
+    if (photos.size < 2) return
+    Spacer(Modifier.height(14.dp))
+    Text("Your photos (${photos.size})", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+    Spacer(Modifier.height(8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(photos, key = { it.id }) { p ->
+            Box(
+                Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(if (p.id == open.id) 3.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                    .clickable { onOpen(p) }
+            ) {
+                PhotoFile(p.thumb, 360, Modifier.fillMaxSize())
+                if (p.id == cardId) Text("★", fontSize = 13.sp, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).background(Color(0x99000000), RoundedCornerShape(bottomStart = 8.dp)).padding(horizontal = 5.dp))
+            }
+        }
+    }
+    if (open.id != cardId) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { store.setCover(open) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("★  Use this photo on the card")
+        }
+    } else {
+        Text("★ = the photo on the card. Open another to swap.", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

@@ -19,6 +19,8 @@ data class Catch(
     val thumb: String,
     val points: Int,
     val confidence: Float,
+    /** The photo chosen to show on this species' card. */
+    val cover: Boolean = false,
 )
 
 /** A photo the app couldn't identify, kept so a later version can rescan it. */
@@ -40,9 +42,26 @@ class CatchStore(context: Context) {
     val totalPoints: Int get() = catches.sumOf { it.points }
     val speciesCaught: Set<String> get() = catches.mapTo(HashSet()) { it.speciesId }
 
-    /** Newest catch of each species, newest first: what the collection grid shows. */
+    /** The card photo of each species (the chosen one, else the newest), most recently caught species first. */
     fun bestPerSpecies(): List<Catch> =
-        catches.sortedByDescending { it.time }.distinctBy { it.speciesId }
+        catches.groupBy { it.speciesId }.values
+            .map { g -> (g.firstOrNull { it.cover } ?: g.maxBy { it.time }) to g.maxOf { it.time } }
+            .sortedByDescending { it.second }
+            .map { it.first }
+
+    /** The photo shown on a species' card. */
+    fun cardPhoto(speciesId: String): Catch? =
+        catches.filter { it.speciesId == speciesId }.let { g -> g.firstOrNull { it.cover } ?: g.maxByOrNull { it.time } }
+
+    /** All photos of a species, newest first. */
+    fun photosOf(speciesId: String): List<Catch> =
+        catches.filter { it.speciesId == speciesId }.sortedByDescending { it.time }
+
+    /** Make this photo the one on the species' card. */
+    fun setCover(c: Catch) {
+        catches = catches.map { if (it.speciesId == c.speciesId) it.copy(cover = it.id == c.id) else it }
+        persist()
+    }
 
     fun sightings(speciesId: String): Int = catches.count { it.speciesId == speciesId }
 
@@ -53,6 +72,10 @@ class CatchStore(context: Context) {
         Images.saveJpeg(photo, full, 1280)
         Images.saveJpeg(photo, thumb, 360, 82)
         val isNew = candidate.species.id !in speciesCaught
+        // A repeat catch doesn't replace the card photo by itself: pin the current one until the user picks.
+        if (!isNew && catches.none { it.speciesId == candidate.species.id && it.cover }) {
+            cardPhoto(candidate.species.id)?.let { old -> catches = catches.map { if (it.id == old.id) it.copy(cover = true) else it } }
+        }
         val c = Catch(
             id = id,
             speciesId = candidate.species.id,
@@ -147,6 +170,7 @@ class CatchStore(context: Context) {
                     thumb = o.getString("thumb"),
                     points = o.optInt("points"),
                     confidence = o.optDouble("confidence", 0.0).toFloat(),
+                    cover = o.optBoolean("cover", false),
                 )
             }
         } catch (e: Exception) {
@@ -166,6 +190,7 @@ class CatchStore(context: Context) {
                 put("thumb", c.thumb)
                 put("points", c.points)
                 put("confidence", c.confidence.toDouble())
+                put("cover", c.cover)
             })
         }
         val tmp = File(index.parentFile, "catches.json.tmp")

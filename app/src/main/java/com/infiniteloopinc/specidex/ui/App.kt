@@ -616,13 +616,11 @@ private fun MiniCard(c: Catch, name: String, rarity: com.infiniteloopinc.specide
     }
 }
 
-/** Country used as an identification hint: the one picked in the menu, else the phone's region setting. */
-private fun hintCountry(context: Context, db: SpeciesDb): String? {
-    val picked = context.getSharedPreferences("specidex", Context.MODE_PRIVATE).getString("country", null)
-    if (picked != null) return picked
-    val region = Locale.getDefault().country.uppercase()
-    return region.takeIf { it.length == 2 && db.byCountry.containsKey(it) }
-}
+/** Country used as an identification hint: only the one picked in the country menu. Worldwide means no hint. */
+@Suppress("UNUSED_PARAMETER")
+private fun hintCountry(context: Context, db: SpeciesDb): String? =
+    context.getSharedPreferences("specidex", Context.MODE_PRIVATE).getString("country", null)
+        ?.takeIf { db.byCountry.containsKey(it) }
 
 // ------------------------------------------------------------------ Secrets
 

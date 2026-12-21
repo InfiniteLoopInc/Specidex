@@ -185,6 +185,8 @@ fun ScanStage(bitmap: Bitmap?, line: String) {
 /** Face-down card, glowing from grey towards the rarity colour; big ones shake, secrets glitch. */
 @Composable
 fun ChargeStage(tier: RevealTier, color: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val back = remember { com.infiniteloopinc.specidex.CardBacks.selected(context) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(tier.chargeMs.toInt(), easing = LinearEasing)) }
     val transition = rememberInfiniteTransition(label = "charge")
@@ -232,9 +234,7 @@ fun ChargeStage(tier: RevealTier, color: Color) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("🌿", fontSize = 54.sp)
-            Spacer(Modifier.height(10.dp))
-            Text("SPECIDEX", color = ScanGreen, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+            CardBackImage(back, Modifier.fillMaxSize())
         }
     }
 }

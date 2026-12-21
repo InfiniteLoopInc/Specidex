@@ -101,6 +101,8 @@ import com.infiniteloopinc.specidex.Rarity
 import com.infiniteloopinc.specidex.Secrets
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.Tracking
+import com.infiniteloopinc.specidex.CardBacks
+import com.infiniteloopinc.specidex.CatchStats
 import com.infiniteloopinc.specidex.emojiOf
 import com.infiniteloopinc.specidex.kindOf
 import com.infiniteloopinc.specidex.iucnName
@@ -122,6 +124,7 @@ private sealed interface Screen {
     data class Pending(val id: String) : Screen
     data class Preview(val speciesId: String) : Screen
     data object SecretsList : Screen
+    data object Backs : Screen
 }
 
 @Composable
@@ -169,7 +172,13 @@ fun SpecidexApp() {
                 onUnidentified = { screen = Screen.Unidentified },
                 onPreview = { screen = Screen.Preview(it) },
                 onSecrets = { screen = Screen.SecretsList },
+                onBacks = { screen = Screen.Backs },
             ) { screen = Screen.Card(it.id, false) }
+            Screen.Backs -> {
+                val db = engine?.db
+                val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
+                CardBacksScreen(stats, onBack = { screen = Screen.Home })
+            }
             Screen.SecretsList -> SecretsScreen(store, onBack = { screen = Screen.Home }) { screen = Screen.Card(it.id, false) }
             is Screen.Preview -> {
                 val e = engine
@@ -247,6 +256,7 @@ private fun HomeScreen(
     onUnidentified: () -> Unit,
     onPreview: (String) -> Unit,
     onSecrets: () -> Unit,
+    onBacks: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
@@ -336,6 +346,24 @@ private fun HomeScreen(
                     Text("🔮  Secrets", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.weight(1f))
                     Text("$secretsFound of ${Secrets.all.size} found  ›", color = Muted, fontSize = 13.sp)
+                }
+            }
+            val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
+            LaunchedEffect(stats) { stats?.let { CardBacks.initSeen(context, it) } }
+            if (stats != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onBacks)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("🃏  Card backs", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text("${CardBacks.unlocked(stats).size} of ${CardBacks.all.size} unlocked  ›", color = Muted, fontSize = 13.sp)
                 }
             }
             if (store.pending.isNotEmpty()) {
@@ -1165,6 +1193,26 @@ private fun CardScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
+                val context = LocalContext.current
+                val newBacks = remember(c.id) { CardBacks.newlyUnlocked(context, CatchStats(store.catches, engine.db)) }
+                newBacks.forEach { back ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CardBackImage(back, Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(6.dp)), small = true)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("New card back unlocked!", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            Text("${back.name}: choose it in Card backs on the home screen.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
                 if (!newSpecies) PhotoChoice(c, store)
             }
 

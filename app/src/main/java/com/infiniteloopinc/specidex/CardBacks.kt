@@ -1,0 +1,111 @@
+package com.infiniteloopinc.specidex
+
+import android.content.Context
+import java.util.Calendar
+
+/** A design for the back of every card. Unlocked by an achievement; the Field guide is free. */
+data class CardBack(
+    val key: String,
+    val name: String,
+    /** What to do to unlock it, shown on the Card backs screen. */
+    val goal: String,
+    val target: Int,
+    /** The art already has its own border and wordmark (the two drawn in code). */
+    val ownFrame: Boolean = false,
+    val count: (CatchStats) -> Int,
+) {
+    val asset get() = "cardbacks/$key.webp"
+}
+
+/** Numbers the achievements are measured by, worked out from the user's catches. */
+class CatchStats(catches: List<Catch>, db: SpeciesDb) {
+    // Exact species only: group-level catches ("Unidentified spider") and secrets don't count.
+    private val exact = catches.filter { !it.speciesId.startsWith("taxon:") && !it.speciesId.startsWith(Secrets.PREFIX) }
+    private val species: List<Species> = exact.map { it.speciesId }.distinct().mapNotNull { db[it] }
+    private fun speciesWhere(test: (Species) -> Boolean) = species.count(test)
+    private fun speciesCaughtAt(hours: (Int) -> Boolean) =
+        exact.filter { hours(hourOf(it.time)) }.map { it.speciesId }.distinct().size
+
+    val bees = speciesWhere { it.family in BEE_FAMILIES }
+    val butterflies = speciesWhere { it.family in BUTTERFLY_FAMILIES }
+    val birds = speciesWhere { it.group == "bird" }
+    val fungi = speciesWhere { it.group == "fungus" }
+    val legendaries = speciesWhere { it.rarity == Rarity.LEGENDARY }
+    val nightSpecies = speciesCaughtAt { it >= 22 || it < 4 }
+    val dawnSpecies = speciesCaughtAt { it in 4..6 }
+    val curios = catches.filter { it.speciesId.startsWith(Secrets.PREFIX) }.map { it.speciesId }.distinct().size
+
+    /**
+     * How many different countries the user has provably caught in. Two species that share no country
+     * can't have been caught in the same country, so this is the largest set of caught species whose
+     * country lists don't overlap (picked greedily, narrowest ranges first). Many catches in one
+     * country always overlap there, so they count once.
+     */
+    val countries: Int = run {
+        val used = HashSet<String>()
+        var n = 0
+        for (sp in species.filter { it.countries.isNotEmpty() }.sortedBy { it.countries.size }) {
+            if (sp.countries.none { it in used }) {
+                used += sp.countries
+                n++
+            }
+        }
+        n
+    }
+
+    private fun hourOf(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.HOUR_OF_DAY)
+
+    companion object {
+        val BEE_FAMILIES = setOf("Apidae", "Megachilidae", "Halictidae", "Andrenidae", "Colletidae", "Melittidae", "Stenotritidae")
+        val BUTTERFLY_FAMILIES = setOf("Papilionidae", "Pieridae", "Nymphalidae", "Lycaenidae", "Riodinidae", "Hesperiidae", "Hedylidae")
+    }
+}
+
+object CardBacks {
+    val all = listOf(
+        CardBack("field", "Field guide", "The classic back", 0, ownFrame = true) { 0 },
+        CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1) { it.legendaries },
+        CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
+        CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
+        CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
+        CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },
+        CardBack("moth", "Night moth", "Catch 15 species after 10 pm", 15) { it.nightSpecies },
+        CardBack("dawn", "Dawn chorus", "Catch 5 species before 7 am", 5) { it.dawnSpecies },
+        CardBack("map", "World map", "Catch species from 5 different countries", 5) { it.countries },
+        CardBack("cabinet", "Cabinet of curiosities", "Find every curio", Secrets.all.size, ownFrame = true) { it.curios },
+    )
+
+    fun get(key: String?) = all.firstOrNull { it.key == key } ?: all.first()
+
+    fun progress(back: CardBack, stats: CatchStats): Int = if (back.target == 0) 0 else back.count(stats).coerceAtMost(back.target)
+
+    fun isUnlocked(back: CardBack, stats: CatchStats) = back.target == 0 || back.count(stats) >= back.target
+
+    fun unlocked(stats: CatchStats): Set<String> = all.filter { isUnlocked(it, stats) }.mapTo(LinkedHashSet()) { it.key }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("specidex", Context.MODE_PRIVATE)
+
+    /** The back in use. Falls back to the Field guide if the saved one is missing. */
+    fun selected(context: Context): CardBack = get(prefs(context).getString("cardBack", null))
+
+    fun select(context: Context, back: CardBack) = prefs(context).edit().putString("cardBack", back.key).apply()
+
+    /**
+     * Backs unlocked since the user was last told, and marks them as told. The first call only
+     * records what's already unlocked, so existing players aren't flooded with announcements.
+     */
+    /** Remember what's unlocked now, if nothing has been recorded yet (first launch with this feature). */
+    fun initSeen(context: Context, stats: CatchStats) {
+        val p = prefs(context)
+        if (p.getStringSet("seenBacks", null) == null) p.edit().putStringSet("seenBacks", HashSet(unlocked(stats))).apply()
+    }
+
+    fun newlyUnlocked(context: Context, stats: CatchStats): List<CardBack> {
+        val p = prefs(context)
+        val now = unlocked(stats)
+        val seen = p.getStringSet("seenBacks", null)
+        p.edit().putStringSet("seenBacks", HashSet(now)).apply()
+        if (seen == null) return emptyList()
+        return all.filter { it.key in now && it.key !in seen }
+    }
+}

@@ -238,10 +238,9 @@ fun ExplorerAvatar(look: AvatarLook, width: Dp, bust: Boolean, modifier: Modifie
 // ------------------------------------------------------------------ builder screen
 
 @Composable
-fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit) {
+fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
     var look by remember { mutableStateOf(AvatarLook.load(context)) }
-    var saved by remember { mutableStateOf(true) }
     var tab by remember { mutableStateOf(AvatarSlot.HAT) }
     val bust = tab != AvatarSlot.OUTFIT
     val items = AvatarItems.of(tab)
@@ -290,15 +289,15 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit) {
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (tab == AvatarSlot.HAIR) {
-                SwatchRow("Skin", AvatarLook.SKINS, look.skin) { look = look.copy(skin = it); saved = false }
-                SwatchRow("Hair colour", AvatarLook.HAIR_COLORS, look.hairColor) { look = look.copy(hairColor = it); saved = false }
+                SwatchRow("Skin", AvatarLook.SKINS, look.skin) { look = look.copy(skin = it) }
+                SwatchRow("Hair colour", AvatarLook.HAIR_COLORS, look.hairColor) { look = look.copy(hairColor = it) }
                 Text("Hairstyle", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
             shown.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                     row.forEach { item ->
                         ItemTile(item, look.with(item.slot, item.key), look[item.slot] == item.key, bust, Modifier.weight(1f)) {
-                            look = look.with(item.slot, item.key); saved = false
+                            look = look.with(item.slot, item.key)
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -315,10 +314,14 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit) {
         }
 
         Button(
-            onClick = { AvatarLook.save(context, look); saved = true },
+            onClick = {
+                AvatarLook.save(context, look)
+                android.widget.Toast.makeText(context, "Your explorer is saved", android.widget.Toast.LENGTH_SHORT).show()
+                onSaved()
+            },
             modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
             shape = RoundedCornerShape(16.dp),
-        ) { Text(if (saved) "Saved" else "Save", fontSize = 17.sp, fontWeight = FontWeight.Black) }
+        ) { Text("Save", fontSize = 17.sp, fontWeight = FontWeight.Black) }
     }
 }
 

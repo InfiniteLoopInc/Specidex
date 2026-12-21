@@ -128,6 +128,7 @@ private sealed interface Screen {
     data object Backs : Screen
     data object LookFor : Screen
     data object Explorer : Screen
+    data class Tips(val firstTime: Boolean) : Screen
 }
 
 @Composable
@@ -159,6 +160,13 @@ fun SpecidexApp() {
         }
     }
 
+    // Before the very first catch, show how to take a good photo.
+    val startCatch: () -> Unit = {
+        val seen = PhotoTips.seen(context)
+        if (!seen) screen = Screen.Tips(firstTime = true)
+        if (seen) openCamera()
+    }
+
     BackHandler(enabled = screen != Screen.Home) {
         screen = when (val cur = screen) { is Screen.Pending -> Screen.Unidentified; is Screen.Preview -> cur.from; else -> Screen.Home }
     }
@@ -171,19 +179,21 @@ fun SpecidexApp() {
     ) {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
-                store, engine, tracking, openCamera,
+                store, engine, tracking, startCatch,
                 onUnidentified = { screen = Screen.Unidentified },
                 onPreview = { screen = Screen.Preview(it) },
                 onSecrets = { screen = Screen.SecretsList },
                 onBacks = { screen = Screen.Backs },
                 onLookFor = { screen = Screen.LookFor },
                 onExplorer = { screen = Screen.Explorer },
+                onTips = { screen = Screen.Tips(firstTime = false) },
             ) { screen = Screen.Card(it.id, false) }
+            is Screen.Tips -> PhotoTipsScreen(s.firstTime, onBack = { screen = Screen.Home }, onCamera = { screen = Screen.Home; openCamera() })
             Screen.LookFor -> LookForScreen(store, engine, tracking, onBack = { screen = Screen.Home }) { screen = Screen.Preview(it, Screen.LookFor) }
             Screen.Explorer -> {
                 val db = engine?.db
                 val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
-                ExplorerScreen(stats, onBack = { screen = Screen.Home })
+                ExplorerScreen(stats, onBack = { screen = Screen.Home }, onSaved = { screen = Screen.Home })
             }
             Screen.Backs -> {
                 val db = engine?.db
@@ -220,6 +230,7 @@ fun SpecidexApp() {
                 store = store,
                 onBack = { screen = Screen.Home },
                 onRetake = openCamera,
+                onTips = { screen = Screen.Tips(firstTime = false) },
                 onCaught = { screen = Screen.Card(it.id, true, tracking.remove(it.speciesId)) },
             )
             is Screen.Card -> {
@@ -270,6 +281,7 @@ private fun HomeScreen(
     onBacks: () -> Unit,
     onLookFor: () -> Unit,
     onExplorer: () -> Unit,
+    onTips: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
@@ -319,6 +331,7 @@ private fun HomeScreen(
                         DropdownMenuItem(text = { Text("Your explorer") }, onClick = { menu = false; onExplorer() })
                         DropdownMenuItem(text = { Text("Look for") }, onClick = { menu = false; onLookFor() })
                         DropdownMenuItem(text = { Text("Card backs") }, onClick = { menu = false; onBacks() })
+                        DropdownMenuItem(text = { Text("Photo tips") }, onClick = { menu = false; onTips() })
                     }
                 }
             }
@@ -828,6 +841,7 @@ private fun IdentifyScreen(
     store: CatchStore,
     onBack: () -> Unit,
     onRetake: () -> Unit,
+    onTips: () -> Unit,
     onCaught: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
@@ -925,6 +939,7 @@ private fun IdentifyScreen(
                         )
                     }
                     RetakeButton(onRetake)
+                    TextButton(onClick = onTips, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("See photo tips") }
                 }
                 else -> {
                     if (r.secret != null) {

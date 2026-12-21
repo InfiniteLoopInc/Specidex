@@ -51,6 +51,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -122,9 +123,11 @@ private sealed interface Screen {
     data class Card(val catchId: String, val fresh: Boolean, val trackedDown: Boolean = false) : Screen
     data object Unidentified : Screen
     data class Pending(val id: String) : Screen
-    data class Preview(val speciesId: String) : Screen
+    data class Preview(val speciesId: String, val from: Screen = Screen.Home) : Screen
     data object SecretsList : Screen
     data object Backs : Screen
+    data object LookFor : Screen
+    data object Explorer : Screen
 }
 
 @Composable
@@ -157,7 +160,7 @@ fun SpecidexApp() {
     }
 
     BackHandler(enabled = screen != Screen.Home) {
-        screen = if (screen is Screen.Pending) Screen.Unidentified else Screen.Home
+        screen = when (val cur = screen) { is Screen.Pending -> Screen.Unidentified; is Screen.Preview -> cur.from; else -> Screen.Home }
     }
 
     Box(
@@ -173,7 +176,15 @@ fun SpecidexApp() {
                 onPreview = { screen = Screen.Preview(it) },
                 onSecrets = { screen = Screen.SecretsList },
                 onBacks = { screen = Screen.Backs },
+                onLookFor = { screen = Screen.LookFor },
+                onExplorer = { screen = Screen.Explorer },
             ) { screen = Screen.Card(it.id, false) }
+            Screen.LookFor -> LookForScreen(store, engine, tracking, onBack = { screen = Screen.Home }) { screen = Screen.Preview(it, Screen.LookFor) }
+            Screen.Explorer -> {
+                val db = engine?.db
+                val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
+                ExplorerScreen(stats, onBack = { screen = Screen.Home })
+            }
             Screen.Backs -> {
                 val db = engine?.db
                 val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
@@ -184,7 +195,7 @@ fun SpecidexApp() {
                 val e = engine
                 val sp = e?.db?.get(s.speciesId)
                 if (e == null || sp == null) LaunchedEffect(Unit) { screen = Screen.Home }
-                else PreviewScreen(sp, e, tracking, onBack = { screen = Screen.Home })
+                else PreviewScreen(sp, e, tracking, onBack = { screen = s.from })
             }
             Screen.Unidentified -> UnidentifiedScreen(
                 store,
@@ -257,6 +268,8 @@ private fun HomeScreen(
     onPreview: (String) -> Unit,
     onSecrets: () -> Unit,
     onBacks: () -> Unit,
+    onLookFor: () -> Unit,
+    onExplorer: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
     val context = LocalContext.current
@@ -292,20 +305,23 @@ private fun HomeScreen(
     val trackedSpecies = remember(db, tracking.ids, caughtById, filter) {
         if (db == null) emptyList() else tracking.ids.mapNotNull { db[it] }.filter { it.id !in caughtById && inGroup(it) }
     }
-    // Easy targets: the most-recorded species not caught yet, in the chosen country or worldwide.
-    val lookFor = remember(db, country, caughtById, filter) {
-        if (db == null) emptyList() else {
-            val pool = country?.let { db.byCountry[it].orEmpty() } ?: db.species.values
-            pool.asSequence()
-                .filter { Classifier.isSpecies(it) && it.rarity != Rarity.SECRET && it.id !in caughtById && inGroup(it) }
-                .sortedByDescending { it.occ ?: 0L }
-                .take(12).toList()
-        }
-    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-            Text("Specidex", fontSize = 30.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onBackground)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Specidex", fontSize = 30.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = MaterialTheme.colorScheme.onBackground)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Your explorer") }, onClick = { menu = false; onExplorer() })
+                        DropdownMenuItem(text = { Text("Look for") }, onClick = { menu = false; onLookFor() })
+                        DropdownMenuItem(text = { Text("Card backs") }, onClick = { menu = false; onBacks() })
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Stat("$found", "species")
@@ -350,22 +366,6 @@ private fun HomeScreen(
             }
             val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
             LaunchedEffect(stats) { stats?.let { CardBacks.initSeen(context, it) } }
-            if (stats != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = onBacks)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("🃏  Card backs", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.weight(1f))
-                    Text("${CardBacks.unlocked(stats).size} of ${CardBacks.all.size} unlocked  ›", color = Muted, fontSize = 13.sp)
-                }
-            }
             if (store.pending.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -422,7 +422,7 @@ private fun HomeScreen(
                 engine.db.species.isEmpty() -> Centered {
                     Text("Species data is missing from this build.", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
-                dexItems.isEmpty() && trackedSpecies.isEmpty() && lookFor.isEmpty() -> Centered {
+                dexItems.isEmpty() && trackedSpecies.isEmpty() -> Centered {
                     Text("🔍", fontSize = 48.sp)
                     Text(
                         when {
@@ -445,16 +445,7 @@ private fun HomeScreen(
                             Shelf("🐾  Tracking", "${trackedSpecies.size}", trackedSpecies, tracking, onPreview)
                         }
                     }
-                    if (lookFor.isNotEmpty()) {
-                        item(key = "lookfor", span = full) {
-                            Shelf(
-                                "👀  Look for",
-                                if (country != null) "common in ${countryName(country!!)}" else "common worldwide",
-                                lookFor, tracking, onPreview,
-                            )
-                        }
-                    }
-                    if (trackedSpecies.isNotEmpty() || lookFor.isNotEmpty()) {
+                    if (trackedSpecies.isNotEmpty()) {
                         item(key = "dexheader", span = full) {
                             Text(
                                 if (country != null) "All species in ${countryName(country!!)}" else "Your Specidex",
@@ -560,6 +551,48 @@ private fun CountryRow(flag: String, name: String, detail: String, onClick: () -
         Spacer(Modifier.width(10.dp))
         Text(name, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
         Text(detail, fontSize = 12.sp, color = Muted)
+    }
+}
+
+/** Easy targets: the most-recorded species you haven't caught, in the chosen country (or worldwide) and group. */
+@Composable
+private fun LookForScreen(store: CatchStore, engine: Engine?, tracking: Tracking, onBack: () -> Unit, onPreview: (String) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("specidex", Context.MODE_PRIVATE) }
+    val country = remember { prefs.getString("country", null) }
+    val filter = remember { runCatching { GroupFilter.valueOf(prefs.getString("group", null) ?: "ALL") }.getOrDefault(GroupFilter.ALL) }
+    val db = engine?.db
+    val caught = remember(store.catches) { store.speciesCaught }
+    val list = remember(db, caught) {
+        if (db == null) emptyList() else {
+            val pool = country?.let { db.byCountry[it].orEmpty() } ?: db.species.values
+            pool.asSequence()
+                .filter { Classifier.isSpecies(it) && it.rarity != Rarity.SECRET && it.id !in caught }
+                .filter { filter.groups == null || it.group in filter.groups }
+                .sortedByDescending { it.occ ?: 0L }
+                .take(30).toList()
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopRow(onBack, "Look for")
+        Text(
+            "The most commonly recorded " + (if (filter == GroupFilter.ALL) "species" else filter.label.lowercase()) +
+                " you haven't caught yet, " + (country?.let { "in ${countryName(it)}" } ?: "worldwide") +
+                ". Change the country or group on the home screen.",
+            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        if (list.isEmpty()) {
+            Centered { Text(if (db == null) "Opening field guide…" else "You've caught them all here!", color = Muted) }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(list, key = { it.id }) { sp -> LockedCard(sp, tracked = sp.id in tracking) { onPreview(sp.id) } }
+            }
+        }
     }
 }
 

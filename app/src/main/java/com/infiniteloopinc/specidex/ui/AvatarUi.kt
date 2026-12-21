@@ -1,0 +1,376 @@
+package com.infiniteloopinc.specidex.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.infiniteloopinc.specidex.AvatarItem
+import com.infiniteloopinc.specidex.AvatarItems
+import com.infiniteloopinc.specidex.AvatarLook
+import com.infiniteloopinc.specidex.AvatarSlot
+import com.infiniteloopinc.specidex.CatchStats
+
+// ------------------------------------------------------------------ drawing
+
+private val pathCache = HashMap<String, Path>()
+private fun svg(d: String): Path = pathCache.getOrPut(d) { PathParser().parsePathString(d).toPath() }
+private fun hex(s: String) = Color(android.graphics.Color.parseColor(s))
+
+private fun DrawScope.circ(cx: Float, cy: Float, r: Float, c: Color, a: Float = 1f) = drawCircle(c, r, Offset(cx, cy), alpha = a)
+private fun DrawScope.oval(cx: Float, cy: Float, rx: Float, ry: Float, c: Color, a: Float = 1f) =
+    drawOval(c, Offset(cx - rx, cy - ry), Size(rx * 2, ry * 2), alpha = a)
+private fun DrawScope.box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) =
+    drawRoundRect(c, Offset(x, y), Size(w, h), CornerRadius(r, r))
+private fun DrawScope.fill(d: String, c: Color, a: Float = 1f) = drawPath(svg(d), c, alpha = a)
+private fun DrawScope.stroke(d: String, c: Color, w: Float, a: Float = 1f) =
+    drawPath(svg(d), c, alpha = a, style = Stroke(w, cap = StrokeCap.Round))
+private fun DrawScope.seg(x1: Float, y1: Float, x2: Float, y2: Float, c: Color, w: Float) =
+    drawLine(c, Offset(x1, y1), Offset(x2, y2), w, StrokeCap.Round)
+
+private val OUTFITS = mapOf(
+    "vest" to (Color(0xFF7A8B4F) to Color(0xFF5D6B3A)),
+    "hoodie" to (Color(0xFF2A9D8F) to Color(0xFF1F776C)),
+    "raincoat" to (Color(0xFFF2C230) to Color(0xFFC99A14)),
+)
+
+/** Draws the explorer in a 200 × 240 space (200 × 186 when only the chest up is shown). */
+private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
+    val skin = hex(look.skin)
+    val hair = hex(look.hairColor)
+    val (oc, od) = OUTFITS[look.outfit] ?: OUTFITS.getValue("vest")
+    val dark = Color(0xFF1D2A2E)
+
+    if (!bust) oval(100f, 229f, 60f, 8f, Color.Black, 0.22f)
+    if (look.gear == "backpack") {
+        box(56f, 128f, 88f, 76f, 18f, Color(0xFF8A5A3C)); box(62f, 186f, 76f, 14f, 6f, Color(0xFF6F4630))
+    }
+    if (look.hair == "long") fill("M46 84 Q46 40 100 38 Q154 40 154 84 L158 150 Q130 160 100 156 Q70 160 42 150 Z", hair)
+    if (look.outfit == "hoodie") oval(100f, 134f, 44f, 16f, od)
+
+    // legs, boots, arms, hands, body, neck
+    box(82f, 196f, 16f, 22f, 6f, Color(0xFF3D4F58)); box(102f, 196f, 16f, 22f, 6f, Color(0xFF3D4F58))
+    box(76f, 212f, 24f, 13f, 6f, Color(0xFF5B3A29)); box(100f, 212f, 24f, 13f, 6f, Color(0xFF5B3A29))
+    rotate(14f, Offset(61f, 140f)) { box(52f, 138f, 18f, 50f, 9f, oc) }
+    rotate(-14f, Offset(139f, 140f)) { box(130f, 138f, 18f, 50f, 9f, oc) }
+    circ(50f, 186f, 9f, skin); circ(150f, 186f, 9f, skin)
+    box(66f, 128f, 68f, 76f, 26f, oc)
+    box(91f, 124f, 18f, 14f, 6f, skin)
+
+    when (look.outfit) {
+        "vest" -> {
+            fill("M88 130 L100 150 L112 130 Z", Color(0xFFE8E2CF))
+            box(72f, 158f, 20f, 16f, 4f, od); box(108f, 158f, 20f, 16f, 4f, od)
+            seg(100f, 150f, 100f, 200f, od, 3f)
+        }
+        "hoodie" -> {
+            box(80f, 170f, 40f, 20f, 8f, od)
+            seg(93f, 136f, 91f, 156f, Color(0xFFF1EDE4), 3f); seg(107f, 136f, 109f, 156f, Color(0xFFF1EDE4), 3f)
+        }
+        "raincoat" -> {
+            fill("M84 128 L100 142 L116 128 L118 136 L100 150 L82 136 Z", od)
+            circ(100f, 162f, 3.5f, od); circ(100f, 178f, 3.5f, od); circ(100f, 194f, 3.5f, od)
+        }
+    }
+    when (look.gear) {
+        "backpack" -> { seg(78f, 130f, 74f, 196f, Color(0xFF6F4630), 7f); seg(122f, 130f, 126f, 196f, Color(0xFF6F4630), 7f) }
+        "binoculars" -> {
+            stroke("M88 130 Q86 150 90 160 M112 130 Q114 150 110 160", Color(0xFF2B2B2B), 2.5f)
+            box(80f, 156f, 18f, 24f, 7f, Color(0xFF2F3B40)); box(102f, 156f, 18f, 24f, 7f, Color(0xFF2F3B40))
+            box(94f, 162f, 12f, 8f, 3f, Color(0xFF1E272B))
+            circ(89f, 176f, 5f, Color(0xFF8FD3FF)); circ(111f, 176f, 5f, Color(0xFF8FD3FF))
+            circ(87f, 174f, 1.8f, Color.White); circ(109f, 174f, 1.8f, Color.White)
+        }
+        "net" -> {
+            seg(150f, 192f, 182f, 88f, Color(0xFFA0703F), 5f)
+            rotate(16f, Offset(184f, 72f)) {
+                oval(184f, 72f, 16f, 20f, Color.White, 0.35f)
+                drawOval(Color(0xFFE8E2CF), Offset(168f, 52f), Size(32f, 40f), style = Stroke(3f))
+            }
+            stroke("M172 62 L196 82 M170 74 L190 92 M178 56 L198 70", Color(0xFFE8E2CF), 1.2f, 0.8f)
+        }
+    }
+
+    // head and face
+    circ(51f, 90f, 10f, skin); circ(149f, 90f, 10f, skin); circ(100f, 86f, 50f, skin)
+    oval(72f, 106f, 8f, 5f, Color(0xFFFF7A7A), 0.35f); oval(128f, 106f, 8f, 5f, Color(0xFFFF7A7A), 0.35f)
+    oval(82f, 93f, 6.5f, 8.5f, dark); oval(118f, 93f, 6.5f, 8.5f, dark)
+    circ(84f, 90f, 2.4f, Color.White); circ(120f, 90f, 2.4f, Color.White)
+    stroke("M74 78 Q82 73 90 77", hair, 3.5f); stroke("M110 77 Q118 73 126 78", hair, 3.5f)
+    stroke("M88 110 Q100 121 112 110", Color(0xFF7A2E2E), 4f)
+
+    when (look.hair) {
+        "short" -> fill("M50 86 Q48 34 100 32 Q152 34 150 86 Q146 64 128 58 Q112 68 92 60 Q70 62 50 86 Z", hair)
+        "long" -> fill("M50 92 Q46 34 100 32 Q154 34 150 92 Q144 60 118 56 Q96 70 70 58 Q56 66 50 92 Z", hair)
+        "curly" -> {
+            circ(60f, 70f, 15f, hair); circ(74f, 50f, 17f, hair); circ(98f, 40f, 18f, hair); circ(122f, 46f, 17f, hair)
+            circ(140f, 64f, 15f, hair); circ(148f, 84f, 9f, hair); circ(52f, 86f, 9f, hair)
+        }
+        "buns" -> {
+            circ(62f, 40f, 16f, hair); circ(138f, 40f, 16f, hair)
+            fill("M50 84 Q50 36 100 34 Q150 36 150 84 Q140 58 100 56 Q60 58 50 84 Z", hair)
+        }
+    }
+    when (look.hat) {
+        "safari" -> {
+            oval(100f, 52f, 72f, 15f, Color(0xFFC79A5B))
+            fill("M62 52 Q62 14 100 12 Q138 14 138 52 Z", Color(0xFFDCB676))
+            drawRect(Color(0xFF7A5A34), Offset(62f, 40f), Size(76f, 9f))
+        }
+        "beanie" -> {
+            fill("M50 66 Q50 20 100 18 Q150 20 150 66 Z", Color(0xFFE76F51))
+            box(46f, 56f, 108f, 18f, 9f, Color(0xFFC4553A)); circ(100f, 16f, 10f, Color(0xFFF4A261))
+        }
+        "torch" -> {
+            stroke("M50 70 Q100 52 150 70", Color(0xFF33424A), 9f)
+            circ(100f, 60f, 22f, Color(0xFFFFE27A), 0.28f)
+            box(88f, 50f, 24f, 18f, 6f, Color(0xFF33424A)); circ(100f, 59f, 7f, Color(0xFFFFF6C2))
+        }
+        "mushroom" -> {
+            fill("M34 64 Q36 4 100 2 Q164 4 166 64 Q100 74 34 64 Z", Color(0xFFE63946))
+            val spot = Color(0xFFFFF4E6)
+            oval(72f, 30f, 10f, 8f, spot); oval(112f, 18f, 12f, 8f, spot); oval(140f, 44f, 9f, 7f, spot)
+            oval(54f, 52f, 7f, 5f, spot); oval(96f, 50f, 8f, 6f, spot)
+        }
+        "veil" -> {
+            fill("M34 54 L30 146 Q100 166 170 146 L166 54 Z", Color(0xFFF3EFE2), 0.32f)
+            stroke(
+                "M44 60 L40 150 M60 60 L58 156 M76 60 L76 160 M92 60 L92 162 M108 60 L108 162 M124 60 L124 160 M140 60 L142 156 M156 60 L160 150 M34 80 L166 80 M33 102 L167 102 M32 124 L168 124",
+                Color(0xFFF3EFE2), 1f, 0.45f,
+            )
+            oval(100f, 54f, 72f, 14f, Color(0xFFEFE6CC))
+            fill("M64 54 Q64 18 100 16 Q136 18 136 54 Z", Color(0xFFFBF6E8))
+        }
+    }
+
+    // a pal at the feet, or on the shoulder when only the chest up is shown
+    translate(if (bust) 112f else 0f, if (bust) -66f else 0f) {
+        when (look.companion) {
+            "dragon" -> {
+                fill("M18 196 Q2 170 20 160 L30 186 Z", Color(0xFF8E7CC3))
+                stroke("M46 210 Q70 222 66 236", Color(0xFF52B788), 7f)
+                oval(34f, 208f, 19f, 17f, Color(0xFF52B788)); oval(34f, 213f, 11f, 10f, Color(0xFFB7E4C7))
+                circ(30f, 182f, 14f, Color(0xFF52B788))
+                fill("M22 170 L19 160 L27 167 Z M36 168 L39 158 L41 169 Z", Color(0xFFFFD166))
+                circ(25f, 181f, 2.6f, dark); circ(35f, 181f, 2.6f, dark)
+                stroke("M26 189 Q30 192 34 189", dark, 1.8f)
+            }
+            "beetle" -> {
+                stroke("M18 206 L8 200 M18 216 L6 218 M50 206 L60 200 M50 216 L62 218", dark, 2.5f)
+                circ(34f, 196f, 8f, dark)
+                oval(34f, 214f, 17f, 15f, Color(0xFF2A9D8F))
+                seg(34f, 200f, 34f, 229f, Color(0xFF1D6F66), 2f)
+                circ(28f, 210f, 2.5f, Color(0xFF8FF0E0), 0.8f)
+                circ(31f, 194f, 1.6f, Color.White); circ(37f, 194f, 1.6f, Color.White)
+            }
+        }
+    }
+    if (look.companion == "bee") {
+        rotate(-25f, Offset(30f, 140f)) { oval(30f, 140f, 9f, 12f, Color(0xFFE8F6FF), 0.85f) }
+        rotate(25f, Offset(44f, 140f)) { oval(44f, 140f, 9f, 12f, Color(0xFFE8F6FF), 0.85f) }
+        oval(37f, 156f, 15f, 11f, Color(0xFFFFC93C))
+        drawRect(dark, Offset(33f, 146f), Size(5f, 21f)); drawRect(dark, Offset(42f, 147f), Size(5f, 19f))
+        circ(26f, 154f, 2f, dark)
+    }
+}
+
+/** The explorer at [width]. With [bust], only the chest up (for customising the look). */
+@Composable
+fun ExplorerAvatar(look: AvatarLook, width: Dp, bust: Boolean, modifier: Modifier = Modifier) {
+    val h = if (bust) 186f else 240f
+    Canvas(modifier.size(width, width * (h / 200f)).semantics { contentDescription = "Your explorer" }) {
+        val k = size.width / 200f
+        clipRect {
+            withTransform({ scale(k, k, Offset.Zero) }) { drawExplorer(look, bust) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ builder screen
+
+@Composable
+fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var look by remember { mutableStateOf(AvatarLook.load(context)) }
+    var saved by remember { mutableStateOf(true) }
+    var tab by remember { mutableStateOf(AvatarSlot.HAT) }
+    val bust = tab != AvatarSlot.OUTFIT
+    val items = AvatarItems.of(tab)
+    val shown = items.filter { it.unlocked(stats) }
+    val green = MaterialTheme.colorScheme.primary
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+            }
+            Text("Your explorer", fontSize = 20.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.weight(1f))
+            val total = AvatarItems.all.count { it.unlocked(stats) && it.key != "none" }
+            Text(
+                "$total items", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted,
+                modifier = Modifier.padding(end = 16.dp).background(CardBg, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+
+        Box(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(300.dp).clip(RoundedCornerShape(28.dp)).background(CardBg),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(Modifier.align(Alignment.TopCenter).offset(y = 30.dp).size(260.dp).clip(CircleShape).background(Color(0xFF1E3A2E)))
+            ExplorerAvatar(look, 236.dp, bust, Modifier.padding(bottom = 4.dp))
+        }
+
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AvatarSlot.entries.forEach { s ->
+                val on = s == tab
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (on) Color(0xFF1E3A2E) else Color.Transparent)
+                        .border(2.dp, if (on) green else Color(0xFF2A3A40), RoundedCornerShape(22.dp))
+                        .clickable { tab = s },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(s.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFFB7E4C7) else Muted, maxLines = 1)
+                }
+            }
+        }
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            if (tab == AvatarSlot.HAIR) {
+                SwatchRow("Skin", AvatarLook.SKINS, look.skin) { look = look.copy(skin = it); saved = false }
+                SwatchRow("Hair colour", AvatarLook.HAIR_COLORS, look.hairColor) { look = look.copy(hairColor = it); saved = false }
+                Text("Hairstyle", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            shown.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                    row.forEach { item ->
+                        ItemTile(item, look.with(item.slot, item.key), look[item.slot] == item.key, bust, Modifier.weight(1f)) {
+                            look = look.with(item.slot, item.key); saved = false
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (shown.size < items.size) {
+                Text(
+                    "Earn more items from achievements.",
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+
+        Button(
+            onClick = { AvatarLook.save(context, look); saved = true },
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) { Text(if (saved) "Saved" else "Save", fontSize = 17.sp, fontWeight = FontWeight.Black) }
+    }
+}
+
+@Composable
+private fun SwatchRow(label: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+        options.forEach { (c, name) ->
+            val on = c.equals(current, ignoreCase = true)
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, if (on) MaterialTheme.colorScheme.primary else Color(0xFF2A3A40), CircleShape)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(hex(c))
+                    .clickable { onPick(c) }
+                    .semantics { contentDescription = name },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ItemTile(item: AvatarItem, preview: AvatarLook, selected: Boolean, bust: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(CardBg)
+            .border(2.5.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0xFF22323A), shape)
+            .clickable(onClick = onClick)
+            .padding(6.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2A2F)),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            ExplorerAvatar(preview, if (bust) 92.dp else 76.dp, bust)
+            if (item.achievement != null) {
+                Text(
+                    "EARNED", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color(0xFF08261A),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Text(item.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            item.achievement?.substringBefore(":") ?: if (item.key == "none") " " else "Starter",
+            fontSize = 11.sp, color = Muted, maxLines = 1,
+        )
+    }
+}

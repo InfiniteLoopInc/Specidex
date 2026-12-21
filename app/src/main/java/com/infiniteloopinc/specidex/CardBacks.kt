@@ -34,6 +34,15 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val nightSpecies = speciesCaughtAt { it >= 22 || it < 4 }
     val dawnSpecies = speciesCaughtAt { it in 4..6 }
     val curios = catches.filter { it.speciesId.startsWith(Secrets.PREFIX) }.map { it.speciesId }.distinct().size
+    val totalSpecies = species.size
+
+    /** Longest run of consecutive days with at least one catch. */
+    val longestStreak: Int = run {
+        val days = catches.map { java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.toSortedSet()
+        var best = 0; var run = 0; var prev: java.time.LocalDate? = null
+        for (d in days) { run = if (prev != null && d == prev.plusDays(1)) run + 1 else 1; best = maxOf(best, run); prev = d }
+        best
+    }
 
     /**
      * How many different countries the user has provably caught in. Two species that share no country

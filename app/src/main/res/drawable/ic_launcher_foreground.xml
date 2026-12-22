@@ -1,24 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A tilted collectible card with a leaf on it. Safe zone is the central 66dp of 108dp. -->
+<!-- Specidex logo: a beetle in camera viewfinder brackets, with a scan line. Scaled into the central 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:rotation="-10">
-        <path
-            android:fillColor="#FFF4E9C9"
-            android:pathData="M38,30 h32 a5,5 0 0 1 5,5 v38 a5,5 0 0 1 -5,5 h-32 a5,5 0 0 1 -5,-5 v-38 a5,5 0 0 1 5,-5 z" />
-        <path
-            android:fillColor="#FFFFB300"
-            android:pathData="M38,30 h32 a5,5 0 0 1 5,5 v3 h-42 v-3 a5,5 0 0 1 5,-5 z" />
-        <path
-            android:fillColor="#FF2D6A4F"
-            android:pathData="M54,44 C66,46 68,60 54,70 C40,60 42,46 54,44 Z" />
-        <path
-            android:strokeColor="#FFF4E9C9"
-            android:strokeWidth="1.6"
-            android:strokeLineCap="round"
-            android:pathData="M54,47 L54,72" />
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:scaleX="0.72" android:scaleY="0.72" android:pivotX="512" android:pivotY="512">
+        <path android:strokeColor="#FF74C69D" android:strokeWidth="40" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M202,352 L202,262 Q202,202 262,202 L352,202 M822,352 L822,262 Q822,202 762,202 L672,202 M202,672 L202,762 Q202,822 262,822 L352,822 M822,672 L822,762 Q822,822 762,822 L672,822" />
+        <path android:fillColor="#FFF2F1EC" android:pathData="M350,348 L347,353 L348,357 L371,378 L371,389 L377,409 L392,440 L396,444 L414,452 L414,482 L409,486 L405,494 L386,494 L379,496 L372,502 L372,520 L356,521 L339,544 L335,557 L307,567 L303,571 L303,576 L307,580 L312,580 L342,564 L347,566 L352,565 L373,522 L373,502 L377,500 L398,503 L397,587 L383,596 L370,611 L366,636 L365,695 L345,717 L345,724 L348,727 L356,726 L377,696 L387,692 L389,685 L384,657 L384,624 L400,615 L404,616 L408,630 L417,648 L428,663 L440,675 L459,688 L478,696 L490,697 L496,692 L498,685 L505,540 L504,522 L496,520 L496,484 L518,485 L526,483 L527,520 L519,521 L518,544 L525,686 L527,692 L533,697 L545,696 L562,689 L583,675 L599,658 L614,632 L619,616 L623,615 L639,624 L639,655 L634,684 L635,691 L646,696 L667,726 L675,727 L679,721 L678,717 L658,695 L657,636 L653,611 L641,597 L626,587 L624,503 L641,500 L649,502 L649,521 L665,556 L671,565 L682,565 L711,580 L716,580 L720,576 L720,572 L717,568 L688,557 L684,544 L667,521 L651,521 L650,502 L644,496 L636,494 L617,494 L614,486 L609,482 L609,452 L625,445 L631,440 L645,411 L652,388 L652,378 L675,357 L675,350 L671,347 L665,348 L642,373 L636,373 L632,377 L626,423 L603,429 L596,416 L583,402 L564,391 L564,370 L561,360 L561,329 L573,322 L579,315 L585,303 L583,296 L576,296 L567,313 L560,319 L546,326 L536,337 L522,332 L513,331 L501,332 L487,337 L474,324 L460,317 L453,309 L448,297 L443,295 L438,299 L442,312 L451,323 L462,329 L462,359 L459,368 L459,391 L440,402 L429,413 L421,427 L416,429 L408,425 L397,424 L390,376 L386,373 L381,373 L359,349 L355,347 Z" />
+        <path android:fillColor="#5574F2A8" android:pathData="M188,497 L836,497 A16,16 0 0 1 836,529 L188,529 A16,16 0 0 1 188,497 Z" />
+        <path android:fillColor="#FFB3FBD5" android:pathData="M190,505 L834,505 A7,7 0 0 1 834,519 L190,519 A7,7 0 0 1 190,505 Z" />
     </group>
 </vector>

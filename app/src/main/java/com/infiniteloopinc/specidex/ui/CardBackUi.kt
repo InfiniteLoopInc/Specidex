@@ -2,6 +2,13 @@ package com.infiniteloopinc.specidex.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,39 +76,61 @@ private fun rememberBackArt(back: CardBack): ImageBitmap? {
 }
 
 /**
- * The back of a card. Art made outside the app gets the same frame and wordmark on every back,
- * so they all look like one set; the two drawn in-house already have theirs.
+ * The back of a card. Art made outside the app sits inside the Field guide frame (deep green border,
+ * gold double hairline, a compass diamond and a SPECIDEX plaque), so every back looks like one set.
+ * The two drawn in-house already have their frames. The frame scales with the card's width.
  */
 @Composable
 fun CardBackImage(back: CardBack, modifier: Modifier = Modifier, small: Boolean = false) {
     val art = rememberBackArt(back)
-    Box(modifier.background(Color(0xFF172226))) {
-        art?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        if (!back.ownFrame) {
-            val inset = if (small) 5.dp else 9.dp
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(inset)
-                    .border(if (small) 1.dp else 1.5.dp, Color(0xCCF3E9CF), RoundedCornerShape(if (small) 6.dp else 10.dp))
+    if (back.ownFrame) {
+        Box(modifier.background(FrameGreen)) {
+            art?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        return
+    }
+    BoxWithConstraints(modifier.background(FrameGreen)) {
+        val u = maxWidth / 180f // the frame was designed on a 180dp-wide card
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(u * 12f)
+                .clip(RoundedCornerShape(u * 4f))
+                .background(Color(0xFF172226))
+        ) {
+            art?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / 180f
+            val gold = Color(0xFFC9B27C)
+            drawRoundRect(gold, Offset(5f * k, 5f * k), Size(size.width - 10f * k, size.height - 10f * k), CornerRadius(7f * k), style = Stroke(1.5f * k))
+            drawRoundRect(gold.copy(alpha = 0.8f), Offset(9f * k, 9f * k), Size(size.width - 18f * k, size.height - 18f * k), CornerRadius(4f * k), style = Stroke(0.7f * k))
+            val cx = size.width / 2
+            val diamond = Path().apply { moveTo(cx, 1f * k); lineTo(cx + 7f * k, 9f * k); lineTo(cx, 17f * k); lineTo(cx - 7f * k, 9f * k); close() }
+            drawPath(diamond, gold)
+            drawPath(diamond, FrameGreen, style = Stroke(1.5f * k))
+        }
+        if (!small && maxWidth >= 120.dp) {
+            val fs = with(androidx.compose.ui.platform.LocalDensity.current) { (u * 9f).toSp() }
+            Text(
+                "SPECIDEX",
+                color = Color(0xFFE9D9A8),
+                fontSize = fs,
+                fontWeight = FontWeight.Bold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                letterSpacing = fs * 0.33f,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = u * 3f)
+                    .background(FrameGreen, RoundedCornerShape(u * 4f))
+                    .border(1.dp, Color(0xFFC9B27C), RoundedCornerShape(u * 4f))
+                    .padding(horizontal = u * 12f, vertical = u * 2f),
             )
-            if (!small) {
-                Text(
-                    "SPECIDEX",
-                    color = Color(0xFFF3E9CF),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 18.dp)
-                        .background(Color(0x99101719), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                )
-            }
         }
     }
 }
+
+private val FrameGreen = Color(0xFF1F3326)
 
 /** Every card back: pick an unlocked one, or see how close you are to the rest. */
 @Composable

@@ -1,3 +1,5 @@
+<img src="docs/logo.png" width="96" alt="Specidex logo">
+
 # Specidex
 
 A real-life collection game for Android. Take a photo of an animal, bug or plant (live from the camera only, no gallery uploads) and

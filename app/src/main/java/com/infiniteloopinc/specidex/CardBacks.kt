@@ -12,6 +12,8 @@ data class CardBack(
     val target: Int,
     /** The art already has its own border and wordmark (the two drawn in code). */
     val ownFrame: Boolean = false,
+    /** Hidden from the Card backs screen until it's unlocked. */
+    val secret: Boolean = false,
     val count: (CatchStats) -> Int,
 ) {
     val asset get() = "cardbacks/$key.webp"
@@ -81,10 +83,13 @@ object CardBacks {
         CardBack("moth", "Night moth", "Catch 15 species after 10 pm", 15) { it.nightSpecies },
         CardBack("dawn", "Dawn chorus", "Catch 5 species before 7 am", 5) { it.dawnSpecies },
         CardBack("map", "World map", "Catch species from 5 different countries", 5) { it.countries },
-        CardBack("cabinet", "Cabinet of curiosities", "Find every curio", Secrets.all.size, ownFrame = true) { it.curios },
+        CardBack("cabinet", "Cabinet of curiosities", "A secret: you found every curio", Secrets.all.size, ownFrame = true, secret = true) { it.curios },
     )
 
     fun get(key: String?) = all.firstOrNull { it.key == key } ?: all.first()
+
+    /** What the Card backs screen lists: every back except secret ones not yet unlocked. */
+    fun visible(stats: CatchStats?) = all.filter { !it.secret || stats != null && isUnlocked(it, stats) }
 
     fun progress(back: CardBack, stats: CatchStats): Int = if (back.target == 0) 0 else back.count(stats).coerceAtMost(back.target)
 

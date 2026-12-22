@@ -5,35 +5,41 @@ import org.json.JSONObject
 
 /** How the user's explorer looks. Saved on the phone only. */
 data class AvatarLook(
+    val body: String = "m",
     val skin: String = "#E9B48F",
     val hairColor: String = "#6B3E26",
     val hair: String = "short",
+    val beard: String = "none",
     val outfit: String = "vest",
     val hat: String = "safari",
     val gear: String = "none",
     val companion: String = "none",
 ) {
+    val male get() = body == "m"
+
     operator fun get(slot: AvatarSlot): String = when (slot) {
-        AvatarSlot.HAIR -> hair; AvatarSlot.OUTFIT -> outfit; AvatarSlot.HAT -> hat
+        AvatarSlot.LOOK -> beard; AvatarSlot.HAIR -> hair; AvatarSlot.OUTFIT -> outfit; AvatarSlot.HAT -> hat
         AvatarSlot.GEAR -> gear; AvatarSlot.PAL -> companion
     }
 
     fun with(slot: AvatarSlot, key: String) = when (slot) {
-        AvatarSlot.HAIR -> copy(hair = key); AvatarSlot.OUTFIT -> copy(outfit = key); AvatarSlot.HAT -> copy(hat = key)
-        AvatarSlot.GEAR -> copy(gear = key); AvatarSlot.PAL -> copy(companion = key)
+        AvatarSlot.LOOK -> copy(beard = key); AvatarSlot.HAIR -> copy(hair = key); AvatarSlot.OUTFIT -> copy(outfit = key)
+        AvatarSlot.HAT -> copy(hat = key); AvatarSlot.GEAR -> copy(gear = key); AvatarSlot.PAL -> copy(companion = key)
     }
 
     fun toJson(): String = JSONObject().apply {
-        put("skin", skin); put("hairColor", hairColor); put("hair", hair); put("outfit", outfit)
-        put("hat", hat); put("gear", gear); put("companion", companion)
+        put("body", body); put("skin", skin); put("hairColor", hairColor); put("hair", hair); put("beard", beard)
+        put("outfit", outfit); put("hat", hat); put("gear", gear); put("companion", companion)
     }.toString()
 
     companion object {
         fun fromJson(s: String?): AvatarLook = runCatching {
             val o = JSONObject(s ?: return AvatarLook())
+            val d = AvatarLook()
             AvatarLook(
-                o.optString("skin", "#E9B48F"), o.optString("hairColor", "#6B3E26"), o.optString("hair", "short"),
-                o.optString("outfit", "vest"), o.optString("hat", "safari"), o.optString("gear", "none"), o.optString("companion", "none"),
+                o.optString("body", d.body), o.optString("skin", d.skin), o.optString("hairColor", d.hairColor),
+                o.optString("hair", d.hair), o.optString("beard", d.beard), o.optString("outfit", d.outfit),
+                o.optString("hat", d.hat), o.optString("gear", d.gear), o.optString("companion", d.companion),
             )
         }.getOrDefault(AvatarLook())
 
@@ -41,12 +47,16 @@ data class AvatarLook(
         fun save(context: Context, look: AvatarLook) =
             context.getSharedPreferences("specidex", Context.MODE_PRIVATE).edit().putString("avatar", look.toJson()).apply()
 
-        val SKINS = listOf("#F6D5B8" to "Light", "#E9B48F" to "Medium light", "#C98B62" to "Medium", "#8D5534" to "Deep")
-        val HAIR_COLORS = listOf("#2B1D14" to "Black", "#6B3E26" to "Brown", "#D9A441" to "Blonde", "#C0502E" to "Red")
+        val SKINS = listOf("#F6D5B8" to "Light", "#E9B48F" to "Medium light", "#C98B62" to "Medium", "#8D5534" to "Deep", "#5E3A24" to "Darkest")
+        val HAIR_COLORS = listOf(
+            "#2B1D14" to "Black", "#6B3E26" to "Brown", "#D9A441" to "Blonde", "#C0502E" to "Red",
+            "#9EA3A8" to "Grey", "#E27AAE" to "Pink",
+        )
     }
 }
 
-enum class AvatarSlot(val label: String) { HAIR("Look"), OUTFIT("Outfits"), HAT("Hats"), GEAR("Gear"), PAL("Pals") }
+/** The builder's tabs. LOOK holds body, skin and (for the male body) beards; its items are the beards. */
+enum class AvatarSlot(val label: String) { LOOK("Look"), HAIR("Hair"), OUTFIT("Outfits"), HAT("Hats"), GEAR("Gear"), PAL("Pals") }
 
 /** Something the explorer can wear or bring along. Starters have no goal; the rest come from achievements. */
 data class AvatarItem(
@@ -63,13 +73,33 @@ data class AvatarItem(
 
 object AvatarItems {
     val all = listOf(
+        AvatarItem(AvatarSlot.LOOK, "none", "Clean shaven"),
+        AvatarItem(AvatarSlot.LOOK, "stubble", "Stubble"),
+        AvatarItem(AvatarSlot.LOOK, "moustache", "Moustache"),
+        AvatarItem(AvatarSlot.LOOK, "goatee", "Goatee"),
+        AvatarItem(AvatarSlot.LOOK, "short", "Short beard"),
+        AvatarItem(AvatarSlot.LOOK, "full", "Full beard"),
         AvatarItem(AvatarSlot.HAIR, "short", "Short"),
-        AvatarItem(AvatarSlot.HAIR, "long", "Long"),
+        AvatarItem(AvatarSlot.HAIR, "sidepart", "Side part"),
+        AvatarItem(AvatarSlot.HAIR, "spiky", "Spiky"),
         AvatarItem(AvatarSlot.HAIR, "curly", "Curly"),
+        AvatarItem(AvatarSlot.HAIR, "afro", "Afro"),
+        AvatarItem(AvatarSlot.HAIR, "long", "Long"),
+        AvatarItem(AvatarSlot.HAIR, "bob", "Bob"),
+        AvatarItem(AvatarSlot.HAIR, "ponytail", "Ponytail"),
+        AvatarItem(AvatarSlot.HAIR, "braids", "Braids"),
         AvatarItem(AvatarSlot.HAIR, "buns", "Buns"),
+        AvatarItem(AvatarSlot.HAIR, "mohawk", "Mohawk"),
+        AvatarItem(AvatarSlot.HAIR, "bald", "Bald"),
         AvatarItem(AvatarSlot.OUTFIT, "vest", "Field vest"),
+        AvatarItem(AvatarSlot.OUTFIT, "tshirt", "T-shirt"),
         AvatarItem(AvatarSlot.OUTFIT, "hoodie", "Hoodie"),
+        AvatarItem(AvatarSlot.OUTFIT, "flannel", "Flannel shirt"),
+        AvatarItem(AvatarSlot.OUTFIT, "sweater", "Sweater"),
         AvatarItem(AvatarSlot.OUTFIT, "raincoat", "Raincoat", "All weather: catch on 7 days in a row", 7) { it.longestStreak },
+        AvatarItem(AvatarSlot.OUTFIT, "camo", "Camo jacket", "Birdwatcher: 10 bird species", 10) { it.birds },
+        AvatarItem(AvatarSlot.OUTFIT, "explorer", "Explorer jacket", "Globetrotter: species from 3 countries", 3) { it.countries },
+        AvatarItem(AvatarSlot.OUTFIT, "labcoat", "Lab coat", "Scientist: 100 species", 100) { it.totalSpecies },
         AvatarItem(AvatarSlot.HAT, "none", "No hat"),
         AvatarItem(AvatarSlot.HAT, "safari", "Safari hat"),
         AvatarItem(AvatarSlot.HAT, "beanie", "Beanie"),

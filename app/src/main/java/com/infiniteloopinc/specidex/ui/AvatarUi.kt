@@ -218,7 +218,7 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     when (look.hair) {
         "short" -> fill("M50 86 Q48 34 100 32 Q152 34 150 86 Q146 64 128 58 Q112 68 92 60 Q70 62 50 86 Z", hair)
         "sidepart" -> fill("M50 88 Q46 34 100 32 Q152 34 150 88 Q148 60 128 50 Q98 66 64 56 Q52 66 50 88 Z", hair)
-        "spiky" -> fill("M50 86 L44 56 L62 60 L62 30 L80 48 L92 20 L106 46 L122 24 L128 52 L146 36 L146 62 L156 68 L150 88 Q142 62 100 60 Q62 62 50 86 Z", hair)
+        "spiky" -> fill("M50 86 Q46 62 54 50 L48 38 L66 40 L68 24 L84 34 L98 18 L110 32 L126 22 L130 38 L150 36 L146 50 Q154 62 150 86 Q144 64 128 58 L118 66 L108 58 L96 66 L86 58 L74 66 Q60 66 50 86 Z", hair)
         "long" -> fill("M50 92 Q46 34 100 32 Q154 34 150 92 Q144 60 118 56 Q96 70 70 58 Q56 66 50 92 Z", hair)
         "bob" -> fill("M50 90 Q46 34 100 32 Q154 34 150 90 L148 68 Q100 74 52 68 Z", hair)
         "afro" -> fill("M50 84 Q50 34 100 32 Q150 34 150 84 Q144 58 100 56 Q56 58 50 84 Z", hair)
@@ -236,8 +236,8 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             fill("M50 84 Q50 36 100 34 Q150 36 150 84 Q140 58 100 56 Q60 58 50 84 Z", hair)
         }
         "mohawk" -> {
-            fill("M52 84 Q52 44 100 42 Q148 44 148 84 Q140 62 100 60 Q60 62 52 84 Z", hair, 0.3f)
-            fill("M88 62 Q84 24 100 4 Q116 24 112 62 Z", hair)
+            fill("M51 80 A50 50 0 0 1 149 80 Q142 62 100 60 Q58 62 51 80 Z", hair, 0.22f)
+            fill("M89 62 Q86 46 88 38 L80 26 L92 30 L92 14 L102 26 L108 10 L112 30 L122 24 L113 40 Q115 50 111 62 Z", hair)
         }
         "bald" -> oval(82f, 54f, 14f, 7f, Color.White, 0.22f)
     }

@@ -81,7 +81,7 @@ private fun rememberBackArt(back: CardBack): ImageBitmap? {
  * The two drawn in-house already have their frames. The frame scales with the card's width.
  */
 @Composable
-fun CardBackImage(back: CardBack, modifier: Modifier = Modifier, small: Boolean = false) {
+fun CardBackImage(back: CardBack, modifier: Modifier = Modifier) {
     val art = rememberBackArt(back)
     if (back.ownFrame) {
         Box(modifier.background(FrameGreen)) {
@@ -110,7 +110,7 @@ fun CardBackImage(back: CardBack, modifier: Modifier = Modifier, small: Boolean 
             drawPath(diamond, gold)
             drawPath(diamond, FrameGreen, style = Stroke(1.5f * k))
         }
-        if (!small && maxWidth >= 120.dp) {
+        if (maxWidth >= 100.dp) { // unreadable on thumbnails
             val fs = with(androidx.compose.ui.platform.LocalDensity.current) { (u * 9f).toSp() }
             Text(
                 "SPECIDEX",
@@ -119,6 +119,9 @@ fun CardBackImage(back: CardBack, modifier: Modifier = Modifier, small: Boolean 
                 fontWeight = FontWeight.Bold,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 letterSpacing = fs * 0.33f,
+                lineHeight = fs * 1.25f, // the theme's default is far taller than the plaque
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = u * 3f)
@@ -173,7 +176,7 @@ fun CardBacksScreen(stats: CatchStats?, onBack: () -> Unit) {
                             .clip(shape)
                             .border(if (inUse) 3.dp else 1.dp, if (inUse) MaterialTheme.colorScheme.primary else Color(0xFF2A3A40), shape)
                     ) {
-                        CardBackImage(back, Modifier.fillMaxSize(), small = true)
+                        CardBackImage(back, Modifier.fillMaxSize())
                         if (!open) {
                             Box(Modifier.fillMaxSize().background(Color(0xB3101719)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = Color(0xFFFFD36B), modifier = Modifier.size(30.dp))

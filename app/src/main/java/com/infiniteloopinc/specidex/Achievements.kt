@@ -1,7 +1,7 @@
 package com.infiniteloopinc.specidex
 
 enum class AchievementGroup(val label: String) {
-    COLLECTION("Collection"), BIRDS("Birds"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"),
+    COLLECTION("Collection"), LEGENDARY("Legendary finds"), BIRDS("Birds"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"),
     TIME("Day and night"), EXPLORING("Exploring"), SECRET("Secret"),
 }
 
@@ -37,7 +37,8 @@ object Achievements {
     val all: List<Achievement> = listOf(
         item(AchievementGroup.COLLECTION, AvatarSlot.PAL, "beetle"),
         item(AchievementGroup.COLLECTION, AvatarSlot.OUTFIT, "labcoat"),
-        back(AchievementGroup.COLLECTION, "goldleaf", "Living legend"),
+        back(AchievementGroup.LEGENDARY, "goldleaf", "Living legend"),
+        back(AchievementGroup.LEGENDARY, "snowleopard", "Ghost of the mountains"),
         item(AchievementGroup.BIRDS, AvatarSlot.OUTFIT, "camo"),
         item(AchievementGroup.BIRDS, AvatarSlot.GEAR, "binoculars"),
         back(AchievementGroup.BIRDS, "feather", "Ornithologist"),

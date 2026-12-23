@@ -32,6 +32,7 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val butterflies = speciesWhere { it.family in BUTTERFLY_FAMILIES }
     val birds = speciesWhere { it.group == "bird" }
     val fungi = speciesWhere { it.group == "fungus" }
+    val snowLeopard = speciesWhere { it.sci == "Panthera uncia" }
     val legendaries = speciesWhere { it.rarity == Rarity.LEGENDARY }
     val nightSpecies = speciesCaughtAt { it >= 22 || it < 4 }
     val dawnSpecies = speciesCaughtAt { it in 4..6 }
@@ -76,6 +77,7 @@ object CardBacks {
     val all = listOf(
         CardBack("field", "Field guide", "The classic back", 0) { 0 },
         CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1) { it.legendaries },
+        CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1) { it.snowLeopard },
         CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },

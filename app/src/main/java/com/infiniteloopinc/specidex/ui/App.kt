@@ -1261,7 +1261,7 @@ private fun CardScreen(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CardBackImage(back, Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(6.dp)), small = true)
+                        CardBackImage(back, Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(6.dp)))
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text("New card back unlocked!", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)

@@ -39,7 +39,7 @@ data class AvatarLook(
             val d = AvatarLook()
             AvatarLook(
                 body = o.optString("body", d.body), skin = o.optString("skin", d.skin), hairColor = o.optString("hairColor", d.hairColor),
-                hair = o.optString("hair", d.hair), beard = o.optString("beard", d.beard), face = o.optString("face", d.face),
+                hair = o.optString("hair", d.hair).let { h -> if (AvatarItems.all.any { it.slot == AvatarSlot.HAIR && it.key == h }) h else d.hair }, beard = o.optString("beard", d.beard), face = o.optString("face", d.face),
                 outfit = o.optString("outfit", d.outfit), hat = o.optString("hat", d.hat), gear = o.optString("gear", d.gear),
                 companion = o.optString("companion", d.companion),
             )
@@ -105,7 +105,6 @@ object AvatarItems {
         AvatarItem(AvatarSlot.HAIR, "ponytail", "Ponytail"),
         AvatarItem(AvatarSlot.HAIR, "braids", "Braids"),
         AvatarItem(AvatarSlot.HAIR, "buns", "Buns"),
-        AvatarItem(AvatarSlot.HAIR, "mohawk", "Mohawk"),
         AvatarItem(AvatarSlot.HAIR, "bald", "Bald"),
         AvatarItem(AvatarSlot.OUTFIT, "vest", "Field vest"),
         AvatarItem(AvatarSlot.OUTFIT, "tshirt", "T-shirt"),

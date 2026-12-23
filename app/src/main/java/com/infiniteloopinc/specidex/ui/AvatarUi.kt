@@ -297,10 +297,6 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             circ(62f, 40f, 16f, hair); circ(138f, 40f, 16f, hair)
             fill("M50 84 Q50 36 100 34 Q150 36 150 84 Q140 58 100 56 Q60 58 50 84 Z", hair)
         }
-        "mohawk" -> {
-            fill("M51 80 A50 50 0 0 1 149 80 Q142 62 100 60 Q58 62 51 80 Z", hair, 0.22f)
-            fill("M89 62 Q86 46 88 38 L80 26 L92 30 L92 14 L102 26 L108 10 L112 30 L122 24 L113 40 Q115 50 111 62 Z", hair)
-        }
         "bald" -> oval(82f, 54f, 14f, 7f, Color.White, 0.22f)
     }
     when (look.hat) {
@@ -545,6 +541,7 @@ private fun ItemTile(item: AvatarItem, preview: AvatarLook, selected: Boolean, b
             .background(CardBg)
             .border(2.5.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0xFF22323A), shape)
             .clickable(onClick = onClick)
+            .semantics { contentDescription = item.name }
             .padding(6.dp)
     ) {
         Box(
@@ -560,10 +557,5 @@ private fun ItemTile(item: AvatarItem, preview: AvatarLook, selected: Boolean, b
                 )
             }
         }
-        Text(item.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
-        Text(
-            item.achievement?.substringBefore(":") ?: if (item.key == "none") " " else "Starter",
-            fontSize = 11.sp, color = Muted, maxLines = 1,
-        )
     }
 }

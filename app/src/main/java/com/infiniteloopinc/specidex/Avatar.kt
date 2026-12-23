@@ -131,7 +131,7 @@ object AvatarItems {
         AvatarItem(AvatarSlot.GEAR, "net", "Butterfly net", "Butterfly chaser: 5 butterfly species", 5) { it.butterflies },
         AvatarItem(AvatarSlot.PAL, "none", "No pal"),
         AvatarItem(AvatarSlot.PAL, "beetle", "Beetle", "Naturalist: 50 species", 50) { it.totalSpecies },
-        AvatarItem(AvatarSlot.PAL, "bee", "Bumblebee", "Bee whisperer, silver: 15 bee species", 15) { it.bees },
+        AvatarItem(AvatarSlot.PAL, "bee", "Bumblebee", "Queen bee: 15 bee species", 15) { it.bees },
         AvatarItem(AvatarSlot.PAL, "dragon", "Tiny dragon", "Curator: find every curio", Secrets.all.size) { it.curios },
     )
 

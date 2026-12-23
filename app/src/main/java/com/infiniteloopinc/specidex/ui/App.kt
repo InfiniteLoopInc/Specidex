@@ -128,6 +128,7 @@ private sealed interface Screen {
     data object Backs : Screen
     data object LookFor : Screen
     data object Explorer : Screen
+    data object Achievements : Screen
     data class Tips(val firstTime: Boolean) : Screen
 }
 
@@ -186,6 +187,7 @@ fun SpecidexApp() {
                 onBacks = { screen = Screen.Backs },
                 onLookFor = { screen = Screen.LookFor },
                 onExplorer = { screen = Screen.Explorer },
+                onAchievements = { screen = Screen.Achievements },
                 onTips = { screen = Screen.Tips(firstTime = false) },
             ) { screen = Screen.Card(it.id, false) }
             is Screen.Tips -> PhotoTipsScreen(s.firstTime, onBack = { screen = Screen.Home }, onCamera = { screen = Screen.Home; openCamera() })
@@ -194,6 +196,11 @@ fun SpecidexApp() {
                 val db = engine?.db
                 val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
                 ExplorerScreen(stats, onBack = { screen = Screen.Home }, onSaved = { screen = Screen.Home })
+            }
+            Screen.Achievements -> {
+                val db = engine?.db
+                val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
+                AchievementsScreen(stats, onBack = { screen = Screen.Home })
             }
             Screen.Backs -> {
                 val db = engine?.db
@@ -281,6 +288,7 @@ private fun HomeScreen(
     onBacks: () -> Unit,
     onLookFor: () -> Unit,
     onExplorer: () -> Unit,
+    onAchievements: () -> Unit,
     onTips: () -> Unit,
     onOpen: (Catch) -> Unit,
 ) {
@@ -329,6 +337,7 @@ private fun HomeScreen(
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Your explorer") }, onClick = { menu = false; onExplorer() })
+                        DropdownMenuItem(text = { Text("Achievements") }, onClick = { menu = false; onAchievements() })
                         DropdownMenuItem(text = { Text("Look for") }, onClick = { menu = false; onLookFor() })
                         DropdownMenuItem(text = { Text("Card backs") }, onClick = { menu = false; onBacks() })
                         DropdownMenuItem(text = { Text("Photo tips") }, onClick = { menu = false; onTips() })

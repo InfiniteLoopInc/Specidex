@@ -217,21 +217,20 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     oval(72f, 106f, 8f, 5f, Color(0xFFFF7A7A), if (male) 0.3f else 0.42f); oval(128f, 106f, 8f, 5f, Color(0xFFFF7A7A), if (male) 0.3f else 0.42f)
     val face = look.face
     val lip = Color(0xFF7A2E2E)
-    if (face == "scared" || face == "side") {
-        val big = face == "scared"
-        val ey = if (big) 10.5f else 9f
-        val px = if (big) 0f else 4f
-        val pr = if (big) 3.4f else 4.8f
-        oval(82f, 93f, 8f, ey, Color.White); oval(118f, 93f, 8f, ey, Color.White)
-        circ(82f + px, 94f, pr, dark); circ(118f + px, 94f, pr, dark)
-        circ(83.5f + px, 92f, 1.3f, Color.White); circ(119.5f + px, 92f, 1.3f, Color.White)
-    } else {
-        oval(82f, 93f, 6.5f, 8.5f, dark); oval(118f, 93f, 6.5f, 8.5f, dark)
-        circ(84f, 90f, 2.4f, Color.White); circ(120f, 90f, 2.4f, Color.White)
-        if (face == "bored") {
-            fill("M73 93.5 Q73 82 82 82 Q91 82 91 93.5 Z M109 93.5 Q109 82 118 82 Q127 82 127 93.5 Z", skin)
-            stroke("M74 93 L90 93 M110 93 L126 93", dark, 2.6f)
-        }
+    // every expression shares the same white eyes; the pupils and lids change
+    val scared = face == "scared"
+    val ey = if (scared) 10.5f else 9f
+    val px = if (face == "side") 4f else 0f
+    val py = if (face == "bored") 97f else 94f
+    var pr = 5.6f
+    if (scared) pr = 3.4f
+    if (face == "side") pr = 4.8f
+    oval(82f, 93f, 8f, ey, Color.White); oval(118f, 93f, 8f, ey, Color.White)
+    circ(82f + px, py, pr, dark); circ(118f + px, py, pr, dark)
+    circ(83.5f + px, py - 2f, 1.5f, Color.White); circ(119.5f + px, py - 2f, 1.5f, Color.White)
+    if (face == "bored") {
+        fill("M73 94 L73 82 L91 82 L91 94 Z M109 94 L109 82 L127 82 L127 94 Z", skin)
+        stroke("M74 94 L90 94 M110 94 L126 94", dark, 2.6f)
     }
     if (!male && face != "bored") stroke("M75 88 L71 85 M77 85.5 L74 81.5 M125 88 L129 85 M123 85.5 L126 81.5", dark, 2f)
     val brow = if (male) 4.6f else 3.4f
@@ -239,7 +238,7 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     var browR = "M110 77 Q118 73 126 78"
     if (face == "neutral" || face == "side") { browL = "M74 77 Q82 75 90 77"; browR = "M110 77 Q118 75 126 77" }
     if (face == "bored") { browL = "M74 77 L90 77"; browR = "M110 77 L126 77" }
-    if (face == "curious") { browL = "M74 79 Q82 77 90 79"; browR = "M110 70 Q118 62 126 69" }
+    if (face == "curious") { browL = "M74 79 Q82 77 90 79"; browR = "M110 73 Q118 65 126 72" }
     if (face == "scared") { browL = "M74 75 Q82 70 90 67"; browR = "M110 67 Q118 70 126 75" }
     stroke(browL, hair, brow); stroke(browR, hair, brow)
     if (male) when (look.beard) {

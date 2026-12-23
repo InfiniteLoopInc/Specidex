@@ -225,6 +225,7 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     var pr = 5.6f
     if (scared) pr = 3.4f
     if (face == "side") pr = 4.8f
+    if (face == "bored") pr = 4.4f
     oval(82f, 93f, 8f, ey, Color.White); oval(118f, 93f, 8f, ey, Color.White)
     circ(82f + px, py, pr, dark); circ(118f + px, py, pr, dark)
     circ(83.5f + px, py - 2f, 1.5f, Color.White); circ(119.5f + px, py - 2f, 1.5f, Color.White)

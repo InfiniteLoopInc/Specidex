@@ -361,10 +361,38 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             box(88f, 50f, 24f, 18f, 6f, Color(0xFF33424A)); circ(100f, 59f, 7f, Color(0xFFFFF6C2))
         }
         "mushroom" -> {
-            fill("M34 64 Q36 4 100 2 Q164 4 166 64 Q100 74 34 64 Z", Color(0xFFE63946))
-            val spot = Color(0xFFFFF4E6)
-            oval(72f, 30f, 10f, 8f, spot); oval(112f, 18f, 12f, 8f, spot); oval(140f, 44f, 9f, 7f, spot)
-            oval(54f, 52f, 7f, 5f, spot); oval(96f, 50f, 8f, 6f, spot)
+            // a worn black top hat with mushrooms and moss growing around its brim
+            val felt = Color(0xFF2C2E36)
+            val edge = Color(0xFF4A4D59)
+            val stem = Color(0xFFCDB08A)
+            val cap = Color(0xFFE3BF8F)
+            val tan = Color(0xFFCB8F55)
+            val moss = Color(0xFF6E9440)
+            // far side of the brim, hiding the hair behind it
+            fill("M27 43 Q56 30 100 30 Q144 30 173 43 Q150 64 100 64 Q50 64 27 43 Z", Color(0xFF1F2127))
+            // mushrooms behind the crown
+            seg(52f, 50f, 50f, 30f, stem, 4f); seg(149f, 50f, 151f, 32f, stem, 4f)
+            fill("M37 32 Q40 19 50 19 Q61 19 63 32 Q50 36 37 32 Z", cap); fill("M139 34 Q141 22 151 22 Q162 22 164 34 Q151 38 139 34 Z", cap)
+            // brim, turned up at the sides
+            fill("M26 42 Q28 38 33 42 Q60 56 100 56 Q140 56 167 42 Q172 38 174 42 Q172 68 100 70 Q28 68 26 42 Z", felt)
+            stroke("M28 45 Q36 66 100 68 Q164 66 172 45", edge, 2.5f)
+            // crown and band
+            fill("M61 12 Q100 4 139 12 L135 54 Q100 61 65 54 Z", felt)
+            oval(100f, 12f, 39f, 7f, edge); oval(100f, 12.5f, 36f, 5.4f, Color(0xFF383B45))
+            stroke("M72 24 Q76 34 73 42", edge, 2.5f, 0.6f)
+            fill("M64 42 Q100 50 136 42 L135 54 Q100 61 65 54 Z", Color(0xFF17181D))
+            // moss
+            oval(48f, 56f, 13f, 4.5f, moss); oval(70f, 60f, 12f, 4f, Color(0xFF557A32)); oval(120f, 61f, 15f, 4.5f, moss)
+            oval(150f, 56f, 12f, 4.5f, Color(0xFF557A32)); oval(96f, 62f, 11f, 3f, Color(0xFF6B4A32))
+            // mushrooms in front
+            seg(43f, 56f, 40f, 42f, stem, 3.5f); fill("M29 43 Q32 32 40 32 Q49 32 51 43 Q40 47 29 43 Z", tan)
+            seg(60f, 59f, 62f, 40f, stem, 5f); fill("M46 41 Q49 26 62 26 Q75 26 78 41 Q62 46 46 41 Z", cap)
+            seg(82f, 62f, 81f, 53f, stem, 3f); fill("M73 54 Q75 46 81 46 Q88 46 89 54 Q81 57 73 54 Z", tan)
+            seg(109f, 62f, 110f, 51f, stem, 3f); fill("M101 52 Q103 43 110 43 Q117 43 119 52 Q110 55 101 52 Z", cap)
+            seg(124f, 62f, 125f, 55f, stem, 2.5f); fill("M119 56 Q120 50 125 50 Q130 50 131 56 Q125 58 119 56 Z", tan)
+            seg(141f, 59f, 140f, 38f, stem, 5f); fill("M125 39 Q128 24 140 24 Q153 24 156 39 Q140 44 125 39 Z", cap)
+            seg(157f, 55f, 159f, 45f, stem, 3f); fill("M150 46 Q152 37 159 37 Q167 37 168 46 Q159 49 150 46 Z", tan)
+            stroke("M56 33 Q59 30 64 30 M134 31 Q137 28 142 28", Color.White, 2f, 0.45f)
         }
         "veil" -> {
             fill("M34 54 L30 146 Q100 166 170 146 L166 54 Z", Color(0xFFF3EFE2), 0.32f)

@@ -124,7 +124,7 @@ object AvatarItems {
         AvatarItem(AvatarSlot.HAT, "hijab", "Hijab"),
         AvatarItem(AvatarSlot.HAT, "torch", "Head torch", "Night owl: 5 species after 10 pm", 5) { it.nightSpecies },
         AvatarItem(AvatarSlot.HAT, "veil", "Beekeeper veil", "Bee whisperer: 5 bee species", 5) { it.bees },
-        AvatarItem(AvatarSlot.HAT, "mushroom", "Mushroom cap", "Forager: 5 fungi species", 5) { it.fungi },
+        AvatarItem(AvatarSlot.HAT, "mushroom", "Mushroom hat", "Forager: 5 fungi species", 5) { it.fungi },
         AvatarItem(AvatarSlot.GEAR, "none", "Nothing"),
         AvatarItem(AvatarSlot.GEAR, "backpack", "Backpack"),
         AvatarItem(AvatarSlot.GEAR, "binoculars", "Binoculars", "Birder: 25 bird species", 25) { it.birds },

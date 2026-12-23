@@ -106,7 +106,7 @@ private fun AchievementRow(a: Achievement, stats: CatchStats?) {
                 )
             }
             Text(
-                if (done) "Unlocked: ${a.rewardName}" else "Unlocks ${a.reward}",
+                if (done) "Unlocked: ${a.reward}" else "Unlocks: ${a.reward}",
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (done) green else Muted, modifier = Modifier.padding(top = 8.dp),
             )
         }

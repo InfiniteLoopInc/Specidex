@@ -10,10 +10,8 @@ data class Achievement(
     val group: AchievementGroup,
     val name: String,
     val goal: String,
-    /** What it unlocks, without giving away which item. */
+    /** The name of the item it unlocks. */
     val reward: String,
-    /** The item's name, shown once it's earned. */
-    val rewardName: String,
     val target: Int,
     val count: (CatchStats) -> Int,
 ) {
@@ -27,20 +25,13 @@ object Achievements {
         val it = AvatarItems.of(slot).first { i -> i.key == key }
         val text = it.achievement.orEmpty()
         val goal = text.substringAfter(": ")
-        val reward = when (slot) {
-            AvatarSlot.OUTFIT -> "an outfit"
-            AvatarSlot.HAT -> "a hat"
-            AvatarSlot.GEAR -> "gear"
-            AvatarSlot.PAL -> "a pal"
-            else -> "a look"
-        }
         val full = if (goal.startsWith("catch") || goal.startsWith("find")) goal.replaceFirstChar { c -> c.uppercase() } else "Catch $goal"
-        return Achievement(group, text.substringBefore(":"), full, reward, it.name, it.target, it.count)
+        return Achievement(group, text.substringBefore(":"), full, it.name, it.target, it.count)
     }
 
     private fun back(group: AchievementGroup, key: String, name: String): Achievement {
         val b = CardBacks.all.first { it.key == key }
-        return Achievement(group, name, b.goal, "a card back", "${b.name} card back", b.target, b.count)
+        return Achievement(group, name, b.goal, "${b.name} card back", b.target, b.count)
     }
 
     val all: List<Achievement> = listOf(
@@ -64,6 +55,6 @@ object Achievements {
         item(AchievementGroup.EXPLORING, AvatarSlot.OUTFIT, "explorer"),
         back(AchievementGroup.EXPLORING, "map", "World traveller"),
         item(AchievementGroup.SECRET, AvatarSlot.PAL, "dragon")
-            .copy(rewardName = "Tiny dragon and Cabinet of curiosities card back"),
+            .copy(reward = "Tiny dragon and Cabinet of curiosities card back"),
     )
 }

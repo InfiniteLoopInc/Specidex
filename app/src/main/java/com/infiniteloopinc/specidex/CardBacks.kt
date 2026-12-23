@@ -76,14 +76,14 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
 object CardBacks {
     val all = listOf(
         CardBack("field", "Field guide", "The classic back", 0) { 0 },
-        CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1) { it.legendaries },
-        CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1) { it.snowLeopard },
+        CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1, secret = true) { it.legendaries },
+        CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1, secret = true) { it.snowLeopard },
         CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
         CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },
         CardBack("moth", "Night moth", "Catch 15 species after 10 pm", 15) { it.nightSpecies },
-        CardBack("dawn", "Dawn chorus", "Catch 5 species before 7 am", 5) { it.dawnSpecies },
+        CardBack("dawn", "Dawn chorus", "Catch 15 species before 7 am", 15) { it.dawnSpecies },
         CardBack("map", "World map", "Catch species from 5 different countries", 5) { it.countries },
         CardBack("cabinet", "Cabinet of curiosities", "A secret: you found every curio", Secrets.all.size, ownFrame = true, secret = true) { it.curios },
     )

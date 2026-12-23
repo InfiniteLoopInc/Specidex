@@ -13,6 +13,8 @@ data class Achievement(
     /** The name of the item it unlocks. */
     val reward: String,
     val target: Int,
+    /** The reward is a hidden card back, so it isn't named until it's earned. */
+    val hiddenReward: Boolean = false,
     val count: (CatchStats) -> Int,
 ) {
     val secret get() = group == AchievementGroup.SECRET
@@ -26,12 +28,12 @@ object Achievements {
         val text = it.achievement.orEmpty()
         val goal = text.substringAfter(": ")
         val full = if (goal.startsWith("catch") || goal.startsWith("find")) goal.replaceFirstChar { c -> c.uppercase() } else "Catch $goal"
-        return Achievement(group, text.substringBefore(":"), full, it.name, it.target, it.count)
+        return Achievement(group, text.substringBefore(":"), full, it.name, it.target, count = it.count)
     }
 
     private fun back(group: AchievementGroup, key: String, name: String): Achievement {
         val b = CardBacks.all.first { it.key == key }
-        return Achievement(group, name, b.goal, "${b.name} card back", b.target, b.count)
+        return Achievement(group, name, b.goal, "${b.name} card back", b.target, b.secret, b.count)
     }
 
     val all: List<Achievement> = listOf(

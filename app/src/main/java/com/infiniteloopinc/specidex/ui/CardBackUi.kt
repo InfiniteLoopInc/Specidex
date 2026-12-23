@@ -148,9 +148,9 @@ fun CardBacksScreen(stats: CatchStats?, onBack: () -> Unit) {
             Text("Card backs", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         }
         val shownBacks = CardBacks.visible(stats)
-        val unlockedCount = stats?.let { st -> shownBacks.count { CardBacks.isUnlocked(it, st) } } ?: 1
+        val unlockedCount = stats?.let { st -> CardBacks.all.count { CardBacks.isUnlocked(it, st) } } ?: 1
         Text(
-            "Unlock new backs by exploring. The back you choose shows on the face-down card before every reveal. $unlockedCount of ${shownBacks.size} unlocked.",
+            "Unlock new backs by exploring. The back you choose shows on the face-down card before every reveal. $unlockedCount of ${CardBacks.all.size} unlocked. Some stay hidden until you find them.",
             color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
         )
         LazyVerticalGrid(

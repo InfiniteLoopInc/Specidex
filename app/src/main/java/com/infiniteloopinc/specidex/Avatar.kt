@@ -10,6 +10,7 @@ data class AvatarLook(
     val hairColor: String = "#6B3E26",
     val hair: String = "short",
     val beard: String = "none",
+    val face: String = "smile",
     val outfit: String = "vest",
     val hat: String = "safari",
     val gear: String = "none",
@@ -18,17 +19,17 @@ data class AvatarLook(
     val male get() = body == "m"
 
     operator fun get(slot: AvatarSlot): String = when (slot) {
-        AvatarSlot.LOOK -> beard; AvatarSlot.HAIR -> hair; AvatarSlot.OUTFIT -> outfit; AvatarSlot.HAT -> hat
+        AvatarSlot.LOOK -> beard; AvatarSlot.FACE -> face; AvatarSlot.HAIR -> hair; AvatarSlot.OUTFIT -> outfit; AvatarSlot.HAT -> hat
         AvatarSlot.GEAR -> gear; AvatarSlot.PAL -> companion
     }
 
     fun with(slot: AvatarSlot, key: String) = when (slot) {
-        AvatarSlot.LOOK -> copy(beard = key); AvatarSlot.HAIR -> copy(hair = key); AvatarSlot.OUTFIT -> copy(outfit = key)
+        AvatarSlot.LOOK -> copy(beard = key); AvatarSlot.FACE -> copy(face = key); AvatarSlot.HAIR -> copy(hair = key); AvatarSlot.OUTFIT -> copy(outfit = key)
         AvatarSlot.HAT -> copy(hat = key); AvatarSlot.GEAR -> copy(gear = key); AvatarSlot.PAL -> copy(companion = key)
     }
 
     fun toJson(): String = JSONObject().apply {
-        put("body", body); put("skin", skin); put("hairColor", hairColor); put("hair", hair); put("beard", beard)
+        put("body", body); put("skin", skin); put("hairColor", hairColor); put("hair", hair); put("beard", beard); put("face", face)
         put("outfit", outfit); put("hat", hat); put("gear", gear); put("companion", companion)
     }.toString()
 
@@ -37,9 +38,10 @@ data class AvatarLook(
             val o = JSONObject(s ?: return AvatarLook())
             val d = AvatarLook()
             AvatarLook(
-                o.optString("body", d.body), o.optString("skin", d.skin), o.optString("hairColor", d.hairColor),
-                o.optString("hair", d.hair), o.optString("beard", d.beard), o.optString("outfit", d.outfit),
-                o.optString("hat", d.hat), o.optString("gear", d.gear), o.optString("companion", d.companion),
+                body = o.optString("body", d.body), skin = o.optString("skin", d.skin), hairColor = o.optString("hairColor", d.hairColor),
+                hair = o.optString("hair", d.hair), beard = o.optString("beard", d.beard), face = o.optString("face", d.face),
+                outfit = o.optString("outfit", d.outfit), hat = o.optString("hat", d.hat), gear = o.optString("gear", d.gear),
+                companion = o.optString("companion", d.companion),
             )
         }.getOrDefault(AvatarLook())
 
@@ -55,8 +57,8 @@ data class AvatarLook(
     }
 }
 
-/** The builder's tabs. LOOK holds body, skin and (for the male body) beards; its items are the beards. */
-enum class AvatarSlot(val label: String) { LOOK("Look"), HAIR("Hair"), OUTFIT("Outfits"), HAT("Hats"), GEAR("Gear"), PAL("Pals") }
+/** The builder's tabs. LOOK holds body, skin, expressions (FACE, shown inside it) and, for the male body, beards. */
+enum class AvatarSlot(val label: String) { LOOK("Look"), FACE("Face"), HAIR("Hair"), OUTFIT("Outfits"), HAT("Hats"), GEAR("Gear"), PAL("Pals") }
 
 /** Something the explorer can wear or bring along. Starters have no goal; the rest come from achievements. */
 data class AvatarItem(
@@ -79,13 +81,27 @@ object AvatarItems {
         AvatarItem(AvatarSlot.LOOK, "goatee", "Goatee"),
         AvatarItem(AvatarSlot.LOOK, "short", "Short beard"),
         AvatarItem(AvatarSlot.LOOK, "full", "Full beard"),
+        AvatarItem(AvatarSlot.FACE, "smile", "Smiling"),
+        AvatarItem(AvatarSlot.FACE, "neutral", "Neutral"),
+        AvatarItem(AvatarSlot.FACE, "bored", "Bored"),
+        AvatarItem(AvatarSlot.FACE, "curious", "Curious"),
+        AvatarItem(AvatarSlot.FACE, "scared", "Scared"),
+        AvatarItem(AvatarSlot.FACE, "side", "Side-eye"),
         AvatarItem(AvatarSlot.HAIR, "short", "Short"),
         AvatarItem(AvatarSlot.HAIR, "sidepart", "Side part"),
         AvatarItem(AvatarSlot.HAIR, "spiky", "Spiky"),
         AvatarItem(AvatarSlot.HAIR, "curly", "Curly"),
         AvatarItem(AvatarSlot.HAIR, "afro", "Afro"),
-        AvatarItem(AvatarSlot.HAIR, "long", "Long"),
+        AvatarItem(AvatarSlot.HAIR, "curlybig", "Big curls"),
         AvatarItem(AvatarSlot.HAIR, "bob", "Bob"),
+        AvatarItem(AvatarSlot.HAIR, "bobpart", "Parted bob"),
+        AvatarItem(AvatarSlot.HAIR, "bangs", "Blunt bangs"),
+        AvatarItem(AvatarSlot.HAIR, "wavy", "Wavy"),
+        AvatarItem(AvatarSlot.HAIR, "wavybangs", "Wavy fringe"),
+        AvatarItem(AvatarSlot.HAIR, "long", "Long"),
+        AvatarItem(AvatarSlot.HAIR, "longpart", "Long, parted"),
+        AvatarItem(AvatarSlot.HAIR, "longbangs", "Long with bangs"),
+        AvatarItem(AvatarSlot.HAIR, "longside", "Long side-swept"),
         AvatarItem(AvatarSlot.HAIR, "ponytail", "Ponytail"),
         AvatarItem(AvatarSlot.HAIR, "braids", "Braids"),
         AvatarItem(AvatarSlot.HAIR, "buns", "Buns"),
@@ -103,6 +119,10 @@ object AvatarItems {
         AvatarItem(AvatarSlot.HAT, "none", "No hat"),
         AvatarItem(AvatarSlot.HAT, "safari", "Safari hat"),
         AvatarItem(AvatarSlot.HAT, "beanie", "Beanie"),
+        AvatarItem(AvatarSlot.HAT, "cap", "Cap"),
+        AvatarItem(AvatarSlot.HAT, "bandana", "Bandana"),
+        AvatarItem(AvatarSlot.HAT, "turban", "Turban"),
+        AvatarItem(AvatarSlot.HAT, "hijab", "Hijab"),
         AvatarItem(AvatarSlot.HAT, "torch", "Head torch", "Night owl: 5 species after 10 pm", 5) { it.nightSpecies },
         AvatarItem(AvatarSlot.HAT, "veil", "Beekeeper veil", "Bee whisperer: 5 bee species", 5) { it.bees },
         AvatarItem(AvatarSlot.HAT, "mushroom", "Mushroom cap", "Forager: 5 fungi species", 5) { it.fungi },

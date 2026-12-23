@@ -89,6 +89,9 @@ private val OUTFITS = mapOf(
     "labcoat" to (Color(0xFFF1F1EC) to Color(0xFFC9CCC6)),
 )
 
+private const val WAVY_LONG = "M42 80 Q40 28 100 28 Q160 28 158 80 Q166 104 158 126 Q166 146 156 162 L44 162 Q34 146 42 126 Q34 104 42 80 Z"
+private const val WAVY_SHORT = "M42 80 Q40 28 100 28 Q160 28 158 80 Q166 100 158 116 Q164 128 156 136 L44 136 Q36 128 42 116 Q34 100 42 80 Z"
+private const val PARTED = "M48 84 Q44 30 100 30 Q156 30 152 84 Q148 62 122 60 Q106 58 100 46 Q94 58 78 60 Q52 62 48 84 Z"
 private const val MOUSTACHE = "M82 108 Q92 100 100 105 Q108 100 118 108 Q108 113 100 109 Q92 113 82 108 Z"
 private const val JAW = "M56 100 Q60 142 100 142 Q140 142 144 100 Q138 122 120 126 Q100 120 80 126 Q62 122 56 100 Z"
 
@@ -106,10 +109,22 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     if (look.gear == "backpack") {
         box(56f, 128f, 88f, 76f, 18f, Color(0xFF8A5A3C)); box(62f, 186f, 76f, 14f, 6f, Color(0xFF6F4630))
     }
-    // hair that hangs behind the head
-    when (look.hair) {
-        "long" -> fill("M46 84 Q46 40 100 38 Q154 40 154 84 L158 150 Q130 160 100 156 Q70 160 42 150 Z", hair)
-        "bob" -> fill("M46 84 Q46 38 100 36 Q154 38 154 84 L156 124 Q146 132 132 126 L68 126 Q54 132 44 124 Z", hair)
+    // hair that hangs behind the head (a turban or hijab covers it all)
+    val hairShown = look.hat != "hijab" && look.hat != "turban"
+    if (hairShown) when (look.hair) {
+        "long" -> fill("M44 84 Q42 34 100 32 Q158 34 156 84 L160 156 Q130 164 100 160 Q70 164 40 156 Z", hair)
+        "longpart" -> fill("M44 84 Q42 30 100 30 Q158 30 156 84 L158 162 L42 162 Z", hair)
+        "longbangs" -> fill(WAVY_LONG, hair)
+        "longside" -> fill(WAVY_LONG, hair)
+        "wavy" -> fill(WAVY_SHORT, hair)
+        "wavybangs" -> fill(WAVY_SHORT, hair)
+        "bob" -> fill("M44 84 Q44 32 100 30 Q156 32 156 84 L156 124 Q156 130 148 130 L52 130 Q44 130 44 124 Z", hair)
+        "bangs" -> fill("M44 84 Q44 32 100 30 Q156 32 156 84 L156 124 Q156 130 148 130 L52 130 Q44 130 44 124 Z", hair)
+        "bobpart" -> fill("M44 84 Q44 30 100 30 Q156 30 156 84 L156 116 Q156 122 150 122 L50 122 Q44 122 44 116 Z", hair)
+        "curlybig" -> {
+            circ(100f, 70f, 56f, hair)
+            circ(50f, 104f, 18f, hair); circ(150f, 104f, 18f, hair); circ(56f, 128f, 14f, hair); circ(144f, 128f, 14f, hair)
+        }
         "afro" -> circ(100f, 66f, 64f, hair)
         "ponytail" -> fill("M134 54 Q176 66 170 112 Q168 136 150 150 Q158 118 144 90 Z", hair)
         "braids" -> for (sx in listOf(-1f, 1f)) {
@@ -195,14 +210,38 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
         }
     }
 
+    if (look.hat == "hijab") fill("M44 96 Q40 150 66 160 L134 160 Q160 150 156 96 Z", Color(0xFF6D597A))
+
     // head and face
     circ(51f, 90f, 10f, skin); circ(149f, 90f, 10f, skin); circ(100f, 86f, 50f, skin)
     oval(72f, 106f, 8f, 5f, Color(0xFFFF7A7A), if (male) 0.3f else 0.42f); oval(128f, 106f, 8f, 5f, Color(0xFFFF7A7A), if (male) 0.3f else 0.42f)
-    oval(82f, 93f, 6.5f, 8.5f, dark); oval(118f, 93f, 6.5f, 8.5f, dark)
-    circ(84f, 90f, 2.4f, Color.White); circ(120f, 90f, 2.4f, Color.White)
-    if (!male) stroke("M75 88 L71 85 M77 85.5 L74 81.5 M125 88 L129 85 M123 85.5 L126 81.5", dark, 2f)
+    val face = look.face
+    val lip = Color(0xFF7A2E2E)
+    if (face == "scared" || face == "side") {
+        val big = face == "scared"
+        val ey = if (big) 10.5f else 9f
+        val px = if (big) 0f else 4f
+        val pr = if (big) 3.4f else 4.8f
+        oval(82f, 93f, 8f, ey, Color.White); oval(118f, 93f, 8f, ey, Color.White)
+        circ(82f + px, 94f, pr, dark); circ(118f + px, 94f, pr, dark)
+        circ(83.5f + px, 92f, 1.3f, Color.White); circ(119.5f + px, 92f, 1.3f, Color.White)
+    } else {
+        oval(82f, 93f, 6.5f, 8.5f, dark); oval(118f, 93f, 6.5f, 8.5f, dark)
+        circ(84f, 90f, 2.4f, Color.White); circ(120f, 90f, 2.4f, Color.White)
+        if (face == "bored") {
+            fill("M73 93.5 Q73 82 82 82 Q91 82 91 93.5 Z M109 93.5 Q109 82 118 82 Q127 82 127 93.5 Z", skin)
+            stroke("M74 93 L90 93 M110 93 L126 93", dark, 2.6f)
+        }
+    }
+    if (!male && face != "bored") stroke("M75 88 L71 85 M77 85.5 L74 81.5 M125 88 L129 85 M123 85.5 L126 81.5", dark, 2f)
     val brow = if (male) 4.6f else 3.4f
-    stroke("M74 78 Q82 73 90 77", hair, brow); stroke("M110 77 Q118 73 126 78", hair, brow)
+    var browL = "M74 78 Q82 73 90 77"
+    var browR = "M110 77 Q118 73 126 78"
+    if (face == "neutral" || face == "side") { browL = "M74 77 Q82 75 90 77"; browR = "M110 77 Q118 75 126 77" }
+    if (face == "bored") { browL = "M74 77 L90 77"; browR = "M110 77 L126 77" }
+    if (face == "curious") { browL = "M74 79 Q82 77 90 79"; browR = "M110 70 Q118 62 126 69" }
+    if (face == "scared") { browL = "M74 75 Q82 70 90 67"; browR = "M110 67 Q118 70 126 75" }
+    stroke(browL, hair, brow); stroke(browR, hair, brow)
     if (male) when (look.beard) {
         "stubble" -> { fill(JAW, hair, 0.28f); fill(MOUSTACHE, hair, 0.28f) }
         "moustache" -> fill(MOUSTACHE, hair)
@@ -213,24 +252,47 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             fill(MOUSTACHE, hair)
         }
     }
-    stroke("M88 110 Q100 121 112 110", Color(0xFF7A2E2E), 4f)
+    when (face) {
+        "smile" -> stroke("M88 110 Q100 121 112 110", lip, 4f)
+        "neutral" -> stroke("M91 114 L109 114", lip, 4f)
+        "bored" -> stroke("M91 115 Q100 113 109 115", lip, 4f)
+        "curious" -> stroke("M90 115 Q101 117 110 110", lip, 4f)
+        "scared" -> { oval(100f, 117f, 7f, 8.5f, lip); oval(100f, 121f, 4.5f, 3.5f, Color(0xFFE07A7A)) }
+        "side" -> stroke("M92 115 Q99 116 107 112", lip, 4f)
+    }
 
-    when (look.hair) {
-        "short" -> fill("M50 86 Q48 34 100 32 Q152 34 150 86 Q146 64 128 58 Q112 68 92 60 Q70 62 50 86 Z", hair)
+    if (hairShown) when (look.hair) {
+        "short" -> {
+            fill("M50 86 Q44 34 100 30 Q156 34 150 86 Q148 68 136 60 Q126 70 112 62 Q102 70 90 61 Q76 70 64 62 Q54 70 50 86 Z", hair)
+            fill("M90 33 Q92 20 106 22 Q98 26 100 33 Z", hair)
+        }
         "sidepart" -> fill("M50 88 Q46 34 100 32 Q152 34 150 88 Q148 60 128 50 Q98 66 64 56 Q52 66 50 88 Z", hair)
         "spiky" -> fill("M50 86 Q46 62 54 50 L48 38 L66 40 L68 24 L84 34 L98 18 L110 32 L126 22 L130 38 L150 36 L146 50 Q154 62 150 86 Q144 64 128 58 L118 66 L108 58 L96 66 L86 58 L74 66 Q60 66 50 86 Z", hair)
-        "long" -> fill("M50 92 Q46 34 100 32 Q154 34 150 92 Q144 60 118 56 Q96 70 70 58 Q56 66 50 92 Z", hair)
-        "bob" -> fill("M50 90 Q46 34 100 32 Q154 34 150 90 L148 68 Q100 74 52 68 Z", hair)
+        "curly" -> {
+            fill("M50 84 Q48 40 100 36 Q152 40 150 84 Q140 62 100 60 Q60 62 50 84 Z", hair)
+            circ(58f, 80f, 11f, hair); circ(60f, 60f, 14f, hair); circ(76f, 44f, 16f, hair); circ(100f, 38f, 17f, hair)
+            circ(124f, 44f, 16f, hair); circ(140f, 60f, 14f, hair); circ(142f, 80f, 11f, hair)
+            circ(80f, 60f, 9f, hair); circ(100f, 58f, 9f, hair); circ(120f, 60f, 9f, hair)
+        }
+        "curlybig" -> {
+            fill("M44 112 Q36 34 100 28 Q164 34 156 112 Q152 82 142 66 Q120 76 108 58 Q94 74 72 64 Q56 78 56 112 Z", hair)
+            circ(66f, 46f, 16f, hair); circ(100f, 34f, 18f, hair); circ(134f, 46f, 16f, hair)
+        }
         "afro" -> fill("M50 84 Q50 34 100 32 Q150 34 150 84 Q144 58 100 56 Q56 58 50 84 Z", hair)
+        "bob" -> fill("M48 82 Q44 32 100 30 Q156 32 152 82 Q150 64 136 60 Q110 72 80 58 Q58 62 48 82 Z", hair)
+        "bobpart" -> fill(PARTED, hair)
+        "longpart" -> fill(PARTED, hair)
+        "bangs" -> fill("M44 128 L44 84 Q44 30 100 30 Q156 30 156 84 L156 128 L143 128 L143 68 L57 68 L57 128 Z", hair)
+        "wavy" -> fill("M40 122 Q34 102 42 84 Q40 30 100 30 Q160 30 158 84 Q166 102 160 122 Q150 112 146 96 Q146 64 118 58 Q104 54 100 44 Q96 54 82 58 Q54 64 54 96 Q50 112 40 122 Z", hair)
+        "wavybangs" -> fill("M48 84 Q42 30 100 28 Q158 30 152 84 Q148 70 140 64 Q132 70 124 62 Q112 74 100 60 Q88 74 76 62 Q66 70 60 64 Q52 70 48 84 Z", hair)
+        "long" -> fill("M50 92 Q46 34 100 32 Q154 34 150 92 Q144 60 118 56 Q96 70 70 58 Q56 66 50 92 Z", hair)
+        "longbangs" -> fill("M42 140 L42 84 Q42 28 100 28 Q158 28 158 84 L158 140 L144 140 L143 68 L57 68 L56 140 Z", hair)
+        "longside" -> fill("M42 140 Q36 100 44 82 Q40 28 100 28 Q160 28 156 82 Q164 104 158 140 L146 140 Q148 110 144 92 Q140 66 120 60 Q98 74 72 76 Q58 80 56 100 L56 140 Z", hair)
         "ponytail" -> {
             fill("M50 86 Q48 34 100 32 Q152 34 150 86 Q140 58 100 56 Q60 58 50 86 Z", hair)
             circ(141f, 57f, 5f, Color(0xFFE76F51))
         }
         "braids" -> fill("M50 88 Q48 34 100 32 Q152 34 150 88 Q146 54 104 50 L100 40 L96 50 Q54 54 50 88 Z", hair)
-        "curly" -> {
-            circ(60f, 70f, 15f, hair); circ(74f, 50f, 17f, hair); circ(98f, 40f, 18f, hair); circ(122f, 46f, 17f, hair)
-            circ(140f, 64f, 15f, hair); circ(148f, 84f, 9f, hair); circ(52f, 86f, 9f, hair)
-        }
         "buns" -> {
             circ(62f, 40f, 16f, hair); circ(138f, 40f, 16f, hair)
             fill("M50 84 Q50 36 100 34 Q150 36 150 84 Q140 58 100 56 Q60 58 50 84 Z", hair)
@@ -242,6 +304,27 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
         "bald" -> oval(82f, 54f, 14f, 7f, Color.White, 0.22f)
     }
     when (look.hat) {
+        "cap" -> {
+            fill("M52 68 Q50 22 100 20 Q150 22 148 68 Z", Color(0xFF2A9D8F))
+            stroke("M100 22 L100 66 M80 27 Q72 44 74 66 M120 27 Q128 44 126 66", Color(0xFF1F776C), 2.5f)
+            stroke("M46 70 Q100 54 154 70", Color(0xFF1F776C), 9f)
+            circ(100f, 21f, 5f, Color(0xFF1F776C))
+        }
+        "bandana" -> {
+            fill("M54 72 Q42 98 36 130 L52 130 Q58 102 64 74 Z", Color(0xFF9E3428))
+            fill("M50 70 Q50 26 100 24 Q150 26 150 70 Z", Color(0xFFC44536))
+            box(46f, 62f, 108f, 12f, 6f, Color(0xFF9E3428))
+            for (x in listOf(72f, 100f, 128f)) circ(x, 44f, 3f, Color(0xFFF4E9DC), 0.8f)
+            circ(86f, 32f, 2.5f, Color(0xFFF4E9DC), 0.8f); circ(114f, 32f, 2.5f, Color(0xFFF4E9DC), 0.8f)
+        }
+        "turban" -> {
+            fill("M46 82 Q38 18 100 14 Q162 18 154 82 Q130 64 100 74 Q70 64 46 82 Z", Color(0xFF3D5A80))
+            stroke("M56 46 Q100 30 148 64 M52 66 Q96 46 136 24", Color(0xFF2C4463), 4f)
+        }
+        "hijab" -> {
+            fill("M40 100 Q38 26 100 26 Q162 26 160 100 Q160 142 120 152 L80 152 Q40 142 40 100 Z M58 92 Q60 134 100 136 Q140 134 142 92 Q140 56 100 54 Q60 56 58 92 Z", Color(0xFF6D597A))
+            stroke("M62 128 Q100 150 138 128", Color(0xFF57466A), 3f)
+        }
         "safari" -> {
             oval(100f, 52f, 72f, 15f, Color(0xFFC79A5B))
             fill("M62 52 Q62 14 100 12 Q138 14 138 52 Z", Color(0xFFDCB676))
@@ -335,7 +418,7 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
             }
             Text("Your explorer", fontSize = 20.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onBackground)
             Spacer(Modifier.weight(1f))
-            val total = AvatarItems.all.count { it.unlocked(stats) && it.key != "none" && it.slot != AvatarSlot.LOOK && it.slot != AvatarSlot.HAIR }
+            val total = AvatarItems.all.count { it.unlocked(stats) && it.key != "none" && it.slot != AvatarSlot.LOOK && it.slot != AvatarSlot.FACE && it.slot != AvatarSlot.HAIR }
             Text(
                 "$total items", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted,
                 modifier = Modifier.padding(end = 16.dp).background(CardBg, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -351,7 +434,7 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
         }
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AvatarSlot.entries.forEach { s ->
+            AvatarSlot.entries.filter { it != AvatarSlot.FACE }.forEach { s ->
                 val on = s == tab
                 Box(
                     Modifier
@@ -387,22 +470,15 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
                     }
                 }
                 SwatchRow("Skin", AvatarLook.SKINS, look.skin) { look = look.copy(skin = it) }
+                Text("Expression", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+                TileGrid(AvatarItems.of(AvatarSlot.FACE), look, bust) { look = it }
                 if (look.male) Text("Beard", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
             if (tab == AvatarSlot.HAIR) {
                 SwatchRow("Hair colour", AvatarLook.HAIR_COLORS, look.hairColor) { look = look.copy(hairColor = it) }
                 Text("Hairstyle", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
-            shown.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                    row.forEach { item ->
-                        ItemTile(item, look.with(item.slot, item.key), look[item.slot] == item.key, bust, Modifier.weight(1f)) {
-                            look = look.with(item.slot, item.key)
-                        }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
+            TileGrid(shown, look, bust) { look = it }
             if (shown.size < items.size) {
                 Text(
                     "Earn more items from achievements.",
@@ -422,6 +498,20 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
             modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
             shape = RoundedCornerShape(16.dp),
         ) { Text("Save", fontSize = 17.sp, fontWeight = FontWeight.Black) }
+    }
+}
+
+@Composable
+private fun TileGrid(items: List<AvatarItem>, look: AvatarLook, bust: Boolean, onPick: (AvatarLook) -> Unit) {
+    items.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            row.forEach { item ->
+                ItemTile(item, look.with(item.slot, item.key), look[item.slot] == item.key, bust, Modifier.weight(1f)) {
+                    onPick(look.with(item.slot, item.key))
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
 }
 

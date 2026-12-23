@@ -10,7 +10,7 @@ data class CardBack(
     /** What to do to unlock it, shown on the Card backs screen. */
     val goal: String,
     val target: Int,
-    /** The art already has its own border and wordmark (the two drawn in code). */
+    /** The art already has its own border and wordmark (the secret Cabinet back). */
     val ownFrame: Boolean = false,
     /** Hidden from the Card backs screen until it's unlocked. */
     val secret: Boolean = false,
@@ -74,7 +74,7 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
 
 object CardBacks {
     val all = listOf(
-        CardBack("field", "Field guide", "The classic back", 0, ownFrame = true) { 0 },
+        CardBack("field", "Field guide", "The classic back", 0) { 0 },
         CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1) { it.legendaries },
         CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },

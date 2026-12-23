@@ -40,7 +40,7 @@ data class AvatarLook(
             AvatarLook(
                 body = o.optString("body", d.body), skin = o.optString("skin", d.skin), hairColor = o.optString("hairColor", d.hairColor),
                 hair = o.optString("hair", d.hair).let { h -> if (AvatarItems.all.any { it.slot == AvatarSlot.HAIR && it.key == h }) h else d.hair }, beard = o.optString("beard", d.beard), face = o.optString("face", d.face),
-                outfit = o.optString("outfit", d.outfit), hat = o.optString("hat", d.hat), gear = o.optString("gear", d.gear),
+                outfit = o.optString("outfit", d.outfit), hat = o.optString("hat", d.hat), gear = o.optString("gear", d.gear).let { if (it == "net") d.gear else it }, // the net was replaced by the butterfly
                 companion = o.optString("companion", d.companion),
             )
         }.getOrDefault(AvatarLook())
@@ -128,8 +128,8 @@ object AvatarItems {
         AvatarItem(AvatarSlot.GEAR, "none", "Nothing"),
         AvatarItem(AvatarSlot.GEAR, "backpack", "Backpack"),
         AvatarItem(AvatarSlot.GEAR, "binoculars", "Binoculars", "Birder: 25 bird species", 25) { it.birds },
-        AvatarItem(AvatarSlot.GEAR, "net", "Butterfly net", "Butterfly chaser: 5 butterfly species", 5) { it.butterflies },
         AvatarItem(AvatarSlot.PAL, "none", "No pal"),
+        AvatarItem(AvatarSlot.PAL, "butterfly", "Butterfly", "Butterfly chaser: 5 butterfly species", 5) { it.butterflies },
         AvatarItem(AvatarSlot.PAL, "beetle", "Beetle", "Naturalist: 50 species", 50) { it.totalSpecies },
         AvatarItem(AvatarSlot.PAL, "bee", "Bumblebee", "Queen bee: 15 bee species", 15) { it.bees },
         AvatarItem(AvatarSlot.PAL, "dragon", "Tiny dragon", "Curator: find every curio", Secrets.all.size) { it.curios },

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
@@ -84,7 +85,7 @@ private val OUTFITS = mapOf(
     "tshirt" to (Color(0xFFE07A5F) to Color(0xFFB85C44)),
     "flannel" to (Color(0xFFB23A48) to Color(0xFF7E2433)),
     "sweater" to (Color(0xFFE9C46A) to Color(0xFFC9A240)),
-    "camo" to (Color(0xFF6B7F3A) to Color(0xFF4A5A26)),
+    "camo" to (Color(0xFF87905A) to Color(0xFF4C5A33)),
     "explorer" to (Color(0xFFC2A878) to Color(0xFF9C8558)),
     "labcoat" to (Color(0xFFF1F1EC) to Color(0xFFC9CCC6)),
 )
@@ -133,15 +134,32 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
         }
     }
     if (look.outfit == "hoodie") oval(100f, 134f, 44f, 16f, od)
+    if (look.outfit == "raincoat") { oval(100f, 132f, 48f, 18f, od); oval(100f, 129f, 41f, 13f, Color(0xFF9E780C)) }
 
     // legs, boots
     box(82f, 196f, 16f, 22f, 6f, Color(0xFF3D4F58)); box(102f, 196f, 16f, 22f, 6f, Color(0xFF3D4F58))
     box(76f, 212f, 24f, 13f, 6f, Color(0xFF5B3A29)); box(100f, 212f, 24f, 13f, 6f, Color(0xFF5B3A29))
+    if (look.outfit == "raincoat") {
+        box(77f, 200f, 21f, 25f, 6f, od); box(102f, 200f, 21f, 25f, 6f, od)
+        box(75f, 219f, 24f, 6f, 3f, Color(0xFF8A680A)); box(101f, 219f, 24f, 6f, 3f, Color(0xFF8A680A))
+    }
     // arms: bare with short sleeves for the T-shirt
     val tee = look.outfit == "tshirt"
     rotate(14f, Offset(61f, 140f)) { box(52f, 138f, 18f, 50f, 9f, if (tee) skin else oc); if (tee) box(51f, 136f, 20f, 20f, 9f, oc) }
     rotate(-14f, Offset(139f, 140f)) { box(130f, 138f, 18f, 50f, 9f, if (tee) skin else oc); if (tee) box(129f, 136f, 20f, 20f, 9f, oc) }
+    if (look.outfit == "camo") {
+        val brown = Color(0xFF5E4F36)
+        rotate(14f, Offset(61f, 140f)) {
+            fill("M53 150 Q60 144 66 150 Q70 158 63 160 Q58 156 53 158 Z", od); fill("M58 168 Q66 164 69 171 Q66 178 59 175 Z", brown)
+            box(52f, 178f, 18f, 5f, 2f, od)
+        }
+        rotate(-14f, Offset(139f, 140f)) {
+            fill("M134 146 Q143 143 146 151 Q141 157 135 154 Z", brown); fill("M131 164 Q138 160 146 167 Q144 175 137 172 Q133 174 131 170 Z", od)
+            box(130f, 178f, 18f, 5f, 2f, od)
+        }
+    }
     circ(50f, 186f, 9f, skin); circ(150f, 186f, 9f, skin)
+    if (look.outfit == "raincoat") fill("M67 172 L62 201 Q62 205 66 205 L134 205 Q138 205 138 201 L133 172 Z", oc)
     box(tx, 128f, tw, 76f, 26f, oc)
     box(91f, 124f, 18f, 14f, 6f, skin)
 
@@ -156,8 +174,12 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             seg(93f, 136f, 91f, 156f, Color(0xFFF1EDE4), 3f); seg(107f, 136f, 109f, 156f, Color(0xFFF1EDE4), 3f)
         }
         "raincoat" -> {
-            fill("M84 128 L100 142 L116 128 L118 136 L100 150 L82 136 Z", od)
-            circ(100f, 162f, 3.5f, od); circ(100f, 178f, 3.5f, od); circ(100f, 194f, 3.5f, od)
+            fill("M82 128 L100 144 L118 128 L121 137 L100 156 L79 137 Z", od)
+            seg(100f, 154f, 100f, 204f, od, 2.5f)
+            box(70f, 176f, 21f, 18f, 4f, od); box(109f, 176f, 21f, 18f, 4f, od)
+            box(69f, 174f, 23f, 7f, 3f, Color(0xFFFFDC6B)); box(108f, 174f, 23f, 7f, 3f, Color(0xFFFFDC6B))
+            val snap = Color(0xFFFFF4CC)
+            circ(100f, 161f, 2.8f, snap); circ(100f, 177f, 2.8f, snap); circ(100f, 193f, 2.8f, snap)
         }
         "tshirt" -> stroke("M88 130 Q100 140 112 130", od, 3f)
         "flannel" -> {
@@ -172,16 +194,27 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             box(tx + 4f, 190f, tw - 8f, 11f, 5f, od)
         }
         "camo" -> {
-            oval(78f, 150f, 9f, 6f, od); oval(114f, 168f, 10f, 7f, od); oval(90f, 188f, 8f, 5f, od); oval(122f, 142f, 7f, 5f, od)
-            val light = Color(0xFF8A9A55)
-            oval(100f, 152f, 7f, 5f, light); oval(80f, 174f, 7f, 4f, light); oval(118f, 192f, 6f, 4f, light)
-            fill("M84 128 L100 142 L116 128 L118 136 L100 150 L82 136 Z", od)
+            val brown = Color(0xFF5E4F36)
+            val pale = Color(0xFFB9B98A)
+            fill("M71 146 Q78 138 86 144 Q94 146 90 153 Q84 152 81 158 Q73 158 71 146 Z", od)
+            fill("M108 158 Q116 152 122 158 Q130 158 128 167 Q120 166 116 172 Q106 170 108 158 Z", od)
+            fill("M74 184 Q82 178 90 184 Q96 188 91 195 Q80 199 74 184 Z", od)
+            fill("M110 140 Q119 134 126 142 Q128 149 119 150 Q112 150 110 140 Z", brown)
+            fill("M72 164 Q80 161 87 166 Q95 166 94 173 Q84 177 78 173 Q72 174 72 164 Z", brown)
+            fill("M106 182 Q115 177 124 182 Q124 192 114 194 Q105 192 106 182 Z", brown)
+            fill("M88 157 Q94 154 97 159 Q95 165 89 163 Z M103 172 Q109 172 109 177 Q105 181 102 178 Z M121 172 Q127 171 128 177 Q123 180 120 177 Z M92 178 Q97 176 98 181 Q95 185 91 182 Z", pale)
+            seg(100f, 146f, 100f, 202f, Color(0xFF39422A), 2.5f)
+            box(73f, 154f, 20f, 7f, 2.5f, Color(0xFF39422A)); box(107f, 154f, 20f, 7f, 2.5f, Color(0xFF39422A))
+            circ(83f, 157.5f, 1.5f, pale); circ(117f, 157.5f, 1.5f, pale)
+            fill("M84 128 L100 142 L116 128 L120 137 L104 150 L100 145 L96 150 L80 137 Z", Color(0xFF39422A))
         }
         "explorer" -> {
             fill("M84 128 L100 142 L116 128 L118 136 L100 150 L82 136 Z", od)
             box(72f, 146f, 20f, 16f, 3f, od); box(108f, 146f, 20f, 16f, 3f, od)
             box(72f, 170f, 20f, 14f, 3f, od); box(108f, 170f, 20f, 14f, 3f, od)
-            drawRect(Color(0xFF5B4630), Offset(tx, 188f), Size(tw, 6f))
+            // the belt follows the rounded sides of the jacket
+            if (male) fill("M66 188 L134 188 L130.5 194 L69.5 194 Z", Color(0xFF5B4630))
+            if (!male) fill("M70 188 L130 188 L126.5 194 L73.5 194 Z", Color(0xFF5B4630))
             drawRect(Color(0xFFC9A240), Offset(96f, 187f), Size(8f, 8f))
         }
         "labcoat" -> {
@@ -199,14 +232,6 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             box(94f, 162f, 12f, 8f, 3f, Color(0xFF1E272B))
             circ(89f, 176f, 5f, Color(0xFF8FD3FF)); circ(111f, 176f, 5f, Color(0xFF8FD3FF))
             circ(87f, 174f, 1.8f, Color.White); circ(109f, 174f, 1.8f, Color.White)
-        }
-        "net" -> {
-            seg(150f, 192f, 182f, 88f, Color(0xFFA0703F), 5f)
-            rotate(16f, Offset(184f, 72f)) {
-                oval(184f, 72f, 16f, 20f, Color.White, 0.35f)
-                drawOval(Color(0xFFE8E2CF), Offset(168f, 52f), Size(32f, 40f), style = Stroke(3f))
-            }
-            stroke("M172 62 L196 82 M170 74 L190 92 M178 56 L198 70", Color(0xFFE8E2CF), 1.2f, 0.8f)
         }
     }
 
@@ -353,16 +378,27 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     }
 
     // a pal at the feet, or on the shoulder when only the chest up is shown
-    translate(if (bust) 112f else 0f, if (bust) -66f else 0f) {
+    var palX = if (bust) 122f else 0f
+    var palY = if (bust) -79f else 0f
+    if (bust && look.companion == "beetle") { palX = 115f; palY = -82f }
+    val palScale = if (bust) 0.68f else 1f
+    translate(palX, palY) { scale(palScale, palScale, Offset(34f, 225f)) {
         when (look.companion) {
             "dragon" -> {
-                fill("M18 196 Q2 170 20 160 L30 186 Z", Color(0xFF8E7CC3))
-                stroke("M46 210 Q70 222 66 236", Color(0xFF52B788), 7f)
-                oval(34f, 208f, 19f, 17f, Color(0xFF52B788)); oval(34f, 213f, 11f, 10f, Color(0xFFB7E4C7))
-                circ(30f, 182f, 14f, Color(0xFF52B788))
-                fill("M22 170 L19 160 L27 167 Z M36 168 L39 158 L41 169 Z", Color(0xFFFFD166))
-                circ(25f, 181f, 2.6f, dark); circ(35f, 181f, 2.6f, dark)
-                stroke("M26 189 Q30 192 34 189", dark, 1.8f)
+                val wing = Color(0xFF8E7CC3)
+                fill("M26 204 Q16 184 2 178 Q6 187 0 194 Q8 194 9 202 Q15 200 18 208 Z", wing)
+                fill("M42 204 Q52 184 66 178 Q62 187 68 194 Q60 194 59 202 Q53 200 50 208 Z", wing)
+                stroke("M26 204 Q16 186 2 178 M42 204 Q52 186 66 178", Color(0xFF6A58A3), 2.5f)
+                stroke("M46 216 Q64 226 70 212", Color(0xFF52B788), 6f)
+                fill("M65 213 L71 202 L76 214 Z", Color(0xFFFFD166))
+                oval(34f, 209f, 16f, 16f, Color(0xFF52B788)); oval(34f, 213f, 10f, 10f, Color(0xFFB7E4C7))
+                oval(25f, 224f, 6f, 3.5f, Color(0xFF3E9B70)); oval(43f, 224f, 6f, 3.5f, Color(0xFF3E9B70))
+                fill("M22 176 L18 162 L30 171 Z M46 176 L50 162 L38 171 Z", Color(0xFFFFD166))
+                circ(34f, 183f, 15f, Color(0xFF52B788))
+                oval(34f, 189f, 9f, 6f, Color(0xFFB7E4C7))
+                circ(28f, 181f, 3f, dark); circ(40f, 181f, 3f, dark)
+                circ(29f, 180f, 1f, Color.White); circ(41f, 180f, 1f, Color.White)
+                stroke("M30 190 Q34 193 38 190", dark, 1.8f)
             }
             "beetle" -> {
                 stroke("M18 206 L8 200 M18 216 L6 218 M50 206 L60 200 M50 216 L62 218", dark, 2.5f)
@@ -373,6 +409,29 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
                 circ(31f, 194f, 1.6f, Color.White); circ(37f, 194f, 1.6f, Color.White)
             }
         }
+    } }
+    if (look.companion == "butterfly") {
+        // lands on top of the head, or on the hat
+        var top = 24f
+        when (look.hat) {
+            "safari" -> top = 22f
+            "beanie" -> top = 22f
+            "mushroom" -> top = 22f
+            "veil" -> top = 22f
+            "turban" -> top = 22f
+            "cap" -> top = 22f
+        }
+        translate(3f, top - 100f) { rotate(12f, Offset(100f, 100f)) {
+            val blue = Color(0xFF4CB8E8)
+            val upper = "M101 100 Q104 82 119 83 Q127 90 117 101 Q109 105 101 102 Z M99 100 Q96 82 81 83 Q73 90 83 101 Q91 105 99 102 Z"
+            val lower = "M101 101 Q113 101 115 109 Q112 117 106 113 Q102 109 101 101 Z M99 101 Q87 101 85 109 Q88 117 94 113 Q98 109 99 101 Z"
+            fill(lower, Color(0xFF2F8FC4)); stroke(lower, dark, 1.8f)
+            fill(upper, blue); stroke(upper, dark, 1.8f)
+            circ(115f, 89f, 2.2f, Color.White); circ(85f, 89f, 2.2f, Color.White)
+            circ(110f, 95f, 1.6f, Color.White); circ(90f, 95f, 1.6f, Color.White)
+            stroke("M100 93 Q102 86 106 84 M100 93 Q98 86 94 84", dark, 1.4f)
+            oval(100f, 102f, 2.4f, 9f, dark)
+        } }
     }
     if (look.companion == "bee") {
         rotate(-25f, Offset(30f, 140f)) { oval(30f, 140f, 9f, 12f, Color(0xFFE8F6FF), 0.85f) }

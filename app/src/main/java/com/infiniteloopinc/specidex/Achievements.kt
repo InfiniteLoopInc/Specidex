@@ -44,7 +44,7 @@ object Achievements {
         item(AchievementGroup.BEES, AvatarSlot.HAT, "veil"),
         back(AchievementGroup.BEES, "honeycomb", "Honey hunter"),
         item(AchievementGroup.BEES, AvatarSlot.PAL, "bee"),
-        item(AchievementGroup.BUTTERFLIES, AvatarSlot.GEAR, "net"),
+        item(AchievementGroup.BUTTERFLIES, AvatarSlot.PAL, "butterfly"),
         back(AchievementGroup.BUTTERFLIES, "butterfly", "Lepidopterist"),
         item(AchievementGroup.FUNGI, AvatarSlot.HAT, "mushroom"),
         back(AchievementGroup.FUNGI, "mushrooms", "Mycologist"),

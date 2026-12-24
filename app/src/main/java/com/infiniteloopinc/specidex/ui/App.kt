@@ -90,6 +90,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
 import com.infiniteloopinc.specidex.Candidate
 import com.infiniteloopinc.specidex.Catch
 import com.infiniteloopinc.specidex.CatchStore
@@ -100,6 +104,7 @@ import com.infiniteloopinc.specidex.PendingPhoto
 import com.infiniteloopinc.specidex.SpeciesDb
 import com.infiniteloopinc.specidex.Rarity
 import com.infiniteloopinc.specidex.Secrets
+import com.infiniteloopinc.specidex.Sounds
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.Tracking
 import com.infiniteloopinc.specidex.CardBacks
@@ -341,6 +346,11 @@ private fun HomeScreen(
                         DropdownMenuItem(text = { Text("Look for") }, onClick = { menu = false; onLookFor() })
                         DropdownMenuItem(text = { Text("Card backs") }, onClick = { menu = false; onBacks() })
                         DropdownMenuItem(text = { Text("Photo tips") }, onClick = { menu = false; onTips() })
+                        var soundsOn by remember { mutableStateOf(Sounds.enabled(context)) }
+                        DropdownMenuItem(
+                            text = { Text(if (soundsOn) "Sounds: on" else "Sounds: off") },
+                            onClick = { soundsOn = !soundsOn; Sounds.setEnabled(context, soundsOn) },
+                        )
                     }
                 }
             }
@@ -899,11 +909,36 @@ private fun IdentifyScreen(
         if (r == null || phase != 0 || !(minScanDone || skipped || noAnimations)) return@LaunchedEffect
         phase = if (r.candidate == null || noAnimations) 2 else 1
     }
+    val sounds = remember { Sounds(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) sounds.stop() }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            sounds.stop(600) // catching quickly lets the fanfare trail off
+        }
+    }
+    LaunchedEffect(failed) { if (failed) sounds.stop() }
     LaunchedEffect(phase) {
         val t = tier
+        if (phase == 0 && !noAnimations) sounds.play("scan", loop = true)
+        if (phase == 1 && (t == RevealTier.SECRET || t == RevealTier.QUIET)) sounds.stop() // a secret has its own sound
         if (phase == 1 && t != null && t != RevealTier.SECRET) { // a secret's own animation moves on when it ends
-            delay(t.chargeMs)
+            if (t != RevealTier.QUIET) {
+                // the charge-up ends exactly when the card turns over, however long this rarity charges
+                val lead = t.chargeMs - Sounds.CHARGE_MS
+                if (lead > 0) delay(lead)
+                sounds.play("charge", fromMs = -lead)
+                delay(minOf(t.chargeMs, Sounds.CHARGE_MS))
+            } else delay(t.chargeMs)
             if (phase == 1) phase = 2
+        }
+        if (phase == 2) when (t) {
+            null -> sounds.stop()
+            RevealTier.QUIET -> sounds.play("common", volume = 0.5f) // a repeat or a group-level answer
+            RevealTier.SECRET -> Unit
+            else -> sounds.play(t.name.lowercase())
         }
         if (phase == 2 && t != null && (t != RevealTier.SECRET || noAnimations)) revealHaptic(context, t)
     }

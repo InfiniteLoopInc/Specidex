@@ -1,9 +1,6 @@
 package com.infiniteloopinc.specidex.ui
 
 import android.annotation.SuppressLint
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.infiniteloopinc.specidex.CardBacks
+import com.infiniteloopinc.specidex.Sounds
 import kotlinx.coroutines.delay
 
 private const val DIR = "curio"
@@ -61,7 +59,7 @@ fun CurioAnimation(curio: String, onDone: () -> Unit) {
 
     var pageReady by remember { mutableStateOf(false) }
     var revealed by remember { mutableStateOf(false) }
-    val player = remember { soundPlayer(context) }
+    val player = remember { if (Sounds.enabled(context)) Sounds.load(context, "$DIR/secret.mp3") else null }
     // Null on the rare phone without a working WebView: the reveal then goes straight to the card.
     val page = remember {
         runCatching {
@@ -143,13 +141,3 @@ fun CurioAnimation(curio: String, onDone: () -> Unit) {
         }
     }
 }
-
-private fun soundPlayer(context: Context): MediaPlayer? = runCatching {
-    MediaPlayer().apply {
-        setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        )
-        context.assets.openFd("$DIR/secret.mp3").use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-        prepare()
-    }
-}.getOrNull()

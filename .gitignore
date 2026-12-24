@@ -17,3 +17,5 @@ app/src/main/assets/bioclip/
 app/src/main/assets/dexopt/
 tools/.secrets_cache/
 app/src/main/assets/secrets/
+compare/
+compare.md

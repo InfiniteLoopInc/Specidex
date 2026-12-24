@@ -1,0 +1,121 @@
+name: Compare models
+
+# Run from the Actions tab. Compares BioCLIP versions and species-list sizes on
+# recent photos (tools/compare_models.py). The app itself isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      everyday:
+        description: Random everyday photos
+        default: "600"
+      each:
+        description: Known species and new species to test (this many of each)
+        default: "300"
+
+env:
+  PIP: torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/assets/models
+          key: models-${{ hashFiles('tools/fetch_models.py') }}
+      - run: python tools/fetch_models.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: species-
+      - run: python tools/build_species_data.py
+      - run: pip install numpy pillow
+      - name: Longer list and photos
+        env:
+          EVERYDAY: ${{ inputs.everyday }}
+          EACH: ${{ inputs.each }}
+        run: python tools/compare_models.py prepare
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: compare
+          retention-days: 7
+
+  text:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      matrix:
+        model: ["v2", "v2.5"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install $PIP && pip install numpy pillow open_clip_torch
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: compare
+      - run: python tools/compare_models.py text ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: text-${{ matrix.model }}
+          path: compare/text-*.npz
+          retention-days: 7
+
+  images:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      matrix:
+        model: ["v2", "v2.5"]
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install $PIP && pip install numpy pillow open_clip_torch
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: compare
+      - run: python tools/compare_models.py images ${{ matrix.model }} ${{ matrix.shard }} 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: img-${{ matrix.model }}-${{ matrix.shard }}
+          path: compare/img-*.npz
+          retention-days: 7
+
+  report:
+    needs: [text, images]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with:
+          path: compare
+          merge-multiple: true
+      - run: python tools/compare_models.py report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comparison
+          path: compare.md

@@ -32,6 +32,10 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val butterflies = speciesWhere { it.family in BUTTERFLY_FAMILIES }
     val birds = speciesWhere { it.group == "bird" }
     val fungi = speciesWhere { it.group == "fungus" }
+    val flowers = speciesWhere { Plants.isFlower(it) }
+    val trees = speciesWhere { Plants.isTree(it) }
+    val spookyFungi = speciesWhere { it.sci in SpookyFungi.SPECIES }
+    val legendaryFish = speciesWhere { it.group == "fish" && it.rarity == Rarity.LEGENDARY }
     val snowLeopard = speciesWhere { it.sci == "Panthera uncia" }
     val legendaries = speciesWhere { it.rarity == Rarity.LEGENDARY }
     val nightSpecies = speciesCaughtAt { it >= 22 || it < 4 }
@@ -76,12 +80,16 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
 object CardBacks {
     val all = listOf(
         CardBack("field", "Field guide", "The classic back", 0) { 0 },
-        CardBack("goldleaf", "Gold leaf", "Catch a Legendary species", 1, secret = true) { it.legendaries },
+        CardBack("goldleaf", "Golden beetle", "Catch a Legendary species", 1, secret = true) { it.legendaries },
         CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1, secret = true) { it.snowLeopard },
+        CardBack("coelacanth", "Coelacanth", "Catch a Legendary fish", 1, secret = true) { it.legendaryFish },
         CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
         CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },
+        CardBack("skull", "Mushroom skull", "Catch 3 deadly or spooky fungi", 3) { it.spookyFungi },
+        CardBack("passionflower", "Passionflower", "Catch 15 flower species", 15) { it.flowers },
+        CardBack("fourseasons", "Four seasons", "Catch 15 tree species", 15) { it.trees },
         CardBack("moth", "Night moth", "Catch 15 species after 10 pm", 15) { it.nightSpecies },
         CardBack("dawn", "Dawn chorus", "Catch 15 species before 7 am", 15) { it.dawnSpecies },
         CardBack("map", "World map", "Catch species from 5 different countries", 5) { it.countries },

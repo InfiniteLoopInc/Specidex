@@ -1,7 +1,7 @@
 package com.infiniteloopinc.specidex
 
 enum class AchievementGroup(val label: String) {
-    COLLECTION("Collection"), LEGENDARY("Legendary finds"), BIRDS("Birds"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"),
+    COLLECTION("Collection"), LEGENDARY("Legendary finds"), BIRDS("Birds"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"), PLANTS("Plants"),
     TIME("Day and night"), EXPLORING("Exploring"), SECRET("Secret"),
 }
 
@@ -41,6 +41,7 @@ object Achievements {
         item(AchievementGroup.COLLECTION, AvatarSlot.OUTFIT, "labcoat"),
         back(AchievementGroup.LEGENDARY, "goldleaf", "Living legend"),
         back(AchievementGroup.LEGENDARY, "snowleopard", "Ghost of the mountains"),
+        back(AchievementGroup.LEGENDARY, "coelacanth", "Living fossil"),
         item(AchievementGroup.BIRDS, AvatarSlot.OUTFIT, "camo"),
         item(AchievementGroup.BIRDS, AvatarSlot.GEAR, "binoculars"),
         back(AchievementGroup.BIRDS, "feather", "Ornithologist"),
@@ -51,6 +52,10 @@ object Achievements {
         back(AchievementGroup.BUTTERFLIES, "butterfly", "Lepidopterist"),
         item(AchievementGroup.FUNGI, AvatarSlot.HAT, "mushroom"),
         back(AchievementGroup.FUNGI, "mushrooms", "Mycologist"),
+        back(AchievementGroup.FUNGI, "skull", "Memento mori")
+            .copy(goal = "Catch 3 deadly or spooky fungi, like a deathcap or dead man's fingers. Look, don't touch or eat!"),
+        back(AchievementGroup.PLANTS, "passionflower", "Full bloom"),
+        back(AchievementGroup.PLANTS, "fourseasons", "Tree hugger"),
         back(AchievementGroup.TIME, "dawn", "Early bird"),
         item(AchievementGroup.TIME, AvatarSlot.HAT, "torch"),
         back(AchievementGroup.TIME, "moth", "Nocturnal"),

@@ -381,9 +381,9 @@ private fun HomeScreen(
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("🔮  Secrets", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Cabinet of curiosities", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.weight(1f))
-                    Text("$secretsFound of ${Secrets.all.size} found  ›", color = Muted, fontSize = 13.sp)
+                    Text("$secretsFound of ${if (secretsFound == Secrets.all.size) "$secretsFound" else "?"} found  ›", color = Muted, fontSize = 13.sp)
                 }
             }
             val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
@@ -685,7 +685,7 @@ private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBac
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RarityBadge(sp.rarity)
                     Spacer(Modifier.weight(1f))
-                    Text(if (sp.rarity == Rarity.SECRET) "✨ just for fun" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
+                    Text(if (sp.rarity == Rarity.SECRET) "Shiny · Curio" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -806,9 +806,9 @@ private fun SecretsScreen(store: CatchStore, onBack: () -> Unit, onOpen: (Catch)
         store.bestPerSpecies().filter { it.speciesId.startsWith(Secrets.PREFIX) }.associateBy { it.speciesId }
     }
     Column(Modifier.fillMaxSize()) {
-        TopRow(onBack, "Secrets")
+        TopRow(onBack, "Cabinet of curiosities")
         Text(
-            "Hidden catches, just for fun: no points. ${caught.size} of ${Secrets.all.size} found.",
+            "Curios are secret catches. " + if (caught.size == Secrets.all.size) "You found all ${caught.size}!" else "You've found ${caught.size} of ?",
             color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
         )
         LazyVerticalGrid(
@@ -817,7 +817,9 @@ private fun SecretsScreen(store: CatchStore, onBack: () -> Unit, onOpen: (Catch)
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(Secrets.all, key = { it.key }) { s ->
+            // the curios found so far, then one mystery card: how many there are stays a secret
+            val found = Secrets.all.filter { Secrets.PREFIX + it.key in caught }
+            items(found + listOfNotNull(Secrets.all.firstOrNull { it !in found }), key = { it.key }) { s ->
                 val c = caught[Secrets.PREFIX + s.key]
                 if (c != null) {
                     MiniCard(c, s.name, Rarity.SECRET) { onOpen(c) }
@@ -899,17 +901,17 @@ private fun IdentifyScreen(
     }
     LaunchedEffect(phase) {
         val t = tier
-        if (phase == 1 && t != null) {
+        if (phase == 1 && t != null && t != RevealTier.SECRET) { // a secret's own animation moves on when it ends
             delay(t.chargeMs)
             if (phase == 1) phase = 2
         }
-        if (phase == 2 && t != null) revealHaptic(context, t)
+        if (phase == 2 && t != null && (t != RevealTier.SECRET || noAnimations)) revealHaptic(context, t)
     }
     val tapToSkip = Modifier.clickable(
         enabled = phase < 2,
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
-    ) { if (phase == 0) skipped = true else if (phase == 1) phase = 2 }
+    ) { if (phase == 0) skipped = true else if (phase == 1 && tier != RevealTier.SECRET) phase = 2 }
 
     Column(Modifier.fillMaxSize()) {
         TopRow(onBack, "Identify")
@@ -924,6 +926,8 @@ private fun IdentifyScreen(
                     RetakeButton(onRetake)
                 }
                 phase == 0 -> ScanStage(bitmap, SCAN_LINES[line % SCAN_LINES.size])
+                phase == 1 && cand != null && tier == RevealTier.SECRET ->
+                    CurioAnimation(cand.species.id.removePrefix(Secrets.PREFIX)) { phase = 2 }
                 phase == 1 && cand != null && tier != null -> ChargeStage(tier, cand.species.rarity.color)
                 r == null -> ScanStage(bitmap, SCAN_LINES[line % SCAN_LINES.size])
                 cand == null -> {
@@ -953,7 +957,7 @@ private fun IdentifyScreen(
                 else -> {
                     if (r.secret != null) {
                         Text(
-                            "🔮  Secret found!",
+                            "Secret catch!",
                             fontSize = 22.sp, fontWeight = FontWeight.Black, color = Rarity.SECRET.color,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
@@ -968,7 +972,7 @@ private fun IdentifyScreen(
                             }
                         }
                     }
-                    if (noAnimations || tier == null) card() else RevealStage(tier, cand.species.rarity.color, card)
+                    if (noAnimations || tier == null) card() else RevealStage(if (tier == RevealTier.SECRET) RevealTier.QUIET else tier, cand.species.rarity.color, card)
                     if (!r.exact) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -1235,7 +1239,7 @@ private fun CardScreen(
                 val newSpecies = c.points > 0 || (isSecret && store.sightings(sp.id) == 1)
                 Text(
                     when {
-                        isSecret && newSpecies -> "🔮 Secret found! Just for fun: no points"
+                        isSecret && newSpecies -> "Secret catch! A new curio for your cabinet"
                         trackedDown && newSpecies -> "🐾 Tracked down!  +${c.points} points"
                         newSpecies -> "New species!  +${c.points} points"
                         else -> "Already in your Specidex: photo added"
@@ -1289,7 +1293,7 @@ private fun CardScreen(
                     Spacer(Modifier.width(8.dp))
                     RarityBadge(sp.rarity)
                     Spacer(Modifier.weight(1f))
-                    Text(if (sp.rarity == Rarity.SECRET) "✨ just for fun" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
+                    Text(if (sp.rarity == Rarity.SECRET) "Shiny · Curio" else "★ ${sp.rarity.points}", color = sp.rarity.color, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 PhotoFile(
@@ -1321,6 +1325,14 @@ private fun CardScreen(
                         if (seen > 1) " · seen $seen times" else "",
                     fontSize = 12.sp, color = Muted,
                 )
+            }
+            if (sp.rarity == Rarity.SECRET) {
+                var replay by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = { replay = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Replay the animation")
+                }
+                if (replay) CurioAnimation(sp.id.removePrefix(Secrets.PREFIX)) { replay = false }
             }
             if (!fresh) YourPhotos(c, store, onOpen)
             Text(

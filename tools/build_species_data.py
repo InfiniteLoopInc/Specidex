@@ -376,14 +376,14 @@ def lookup(item):
 
 
 # ---------------------------------------------------------------- rarity
-def assign_rarity(species):
+def assign_rarity(species, cuts=(0.04, 0.12, 0.30, 0.60)):
+    """cuts: fraction of species (fewest sightings first, within a group) up to each tier, rarest first."""
     by_group = {}
     for sid, s in species.items():
         if s["occ"] is not None and s["occ"] > 0:
             by_group.setdefault(s["group"], []).append(math.log10(s["occ"]))
     for g in by_group:
         by_group[g].sort()
-    cuts = [0.04, 0.12, 0.30, 0.60]  # fraction of species (fewest records) per tier
     for sid, s in species.items():
         if sid in DOMESTIC:
             tier = 0
@@ -421,6 +421,10 @@ def assign_rarity(species):
 
 
 # ---------------------------------------------------------------- the longer list
+# The longer list reaches much further into seldom-seen species, so a smaller share of it is Common.
+LONG_CUTS = (0.04, 0.14, 0.38, 0.72)
+
+
 def sightings(key):
     """How many wild sightings GBIF has (from the same cached answer as the countries)."""
     d = get_json(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&facet=country"
@@ -456,8 +460,8 @@ def lookup_extra(item):
 
 
 def add_longer_list(species, plan):
-    """Adds the species from a "Compare models" plan. Rarities already given out never change:
-    new species are placed among all species by sightings, the old ones keep theirs."""
+    """Adds the species from a "Compare models" plan, then ranks every species together by wild
+    sightings, so a card's rarity means the same whichever list its species came from."""
     info = json.loads(Path(plan).read_text())
     info = {n: info["info"][n] for n in info["ids"]}
     extra = [(n, i) for n, i in info.items() if n not in species]
@@ -470,17 +474,20 @@ def add_longer_list(species, plan):
                 print(f"  {len(new)}/{len(extra)}", flush=True)
                 save_cache()
     save_cache()
-    seen = {}
-    for sid, s in species.items():
+    before = {sid: s["rarity"] for sid, s in species.items()}
+    for sid, s in species.items():  # the original species: same measure as the new ones
         v = sightings(info[sid].get("key")) if sid in info else None
-        seen[sid] = dict(s, occ=v if v else s["occ"])
-    seen.update({sid: dict(s) for sid, s in new.items()})
-    assign_rarity(seen)
-    for sid, s in new.items():
-        s["rarity"] = seen[sid]["rarity"]
-        species[sid] = s
-    c = [sum(s["rarity"] == t for s in new.values()) for t in range(5)]
-    print("  new species: " + ", ".join(f"{TIERS[t]} {c[t]}" for t in range(5)))
+        s["occ"] = v or s["occ"]
+    species.update(new)
+    assign_rarity(species, LONG_CUTS)
+    moves = [species[sid]["rarity"] - r for sid, r in before.items()]
+    print(f"  original species: {moves.count(0)} keep their rarity, {sum(m < 0 for m in moves)} become more common, {sum(m > 0 for m in moves)} rarer")
+    for label, some in (("original", before), ("new", new)):
+        c = [sum(species[sid]["rarity"] == t for sid in some) for t in range(5)]
+        print(f"  {label}: " + ", ".join(f"{TIERS[t]} {c[t]}" for t in range(5)))
+    for sid in ("Turdus migratorius", "Danaus plexippus", "Vulpes vulpes", "Amanita phalloides", "Panthera uncia", "Lucanus cervus", "Upupa epops", "Taraxacum officinale"):
+        if sid in before:
+            print(f"    {species[sid]['common']}: {TIERS[before[sid]]} -> {TIERS[species[sid]['rarity']]} ({species[sid]['occ']} sightings)")
     print(f"  {sum(1 for s in new.values() if s['summary'].endswith('.') and ' is a member of the family ' in s['summary'])} without a Wikipedia summary, "
           f"{sum(1 for s in new.values() if not s['occ'])} without sightings, {sum(1 for s in new.values() if s['common'] == s['sci'])} without a common name")
 

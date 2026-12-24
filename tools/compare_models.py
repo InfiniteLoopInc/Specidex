@@ -103,21 +103,25 @@ def photo_of(o, kind):
 
 def everyday(n, rnd):
     out, per_day = [], 4
-    days = [FROM + timedelta(rnd.randrange((TO - FROM).days)) for _ in range(n // per_day * 2)]
+    days = [FROM + timedelta(rnd.randrange((TO - FROM).days)) for _ in range(n // per_day * 3 // 2)]
 
     def one(day_seed):
         day, seed = day_seed
         r = random.Random(seed)
-        count = occurrences(eventDate=day.isoformat(), limit=0).get("count") or 0
-        if count < 50:
-            return []
-        rows = occurrences(eventDate=day.isoformat(), limit=300, offset=r.randrange(max(1, min(count, 99000) - 300))).get("results", [])
+        # shallow offsets: GBIF gets very slow deep into a result list
+        rows = occurrences(eventDate=day.isoformat(), limit=100, offset=r.randrange(5000)).get("results", [])
         r.shuffle(rows)
         return [p for p in (photo_of(o, "everyday") for o in rows) if p][:per_day]
 
+    jobs = [(d, rnd.random()) for d in days]
     with ThreadPoolExecutor(6) as ex:
-        for got in ex.map(one, [(d, rnd.random()) for d in days]):
-            out += got
+        for k in range(0, len(jobs), 30):  # in batches, to stop as soon as there are enough
+            for got in ex.map(one, jobs[k:k + 30]):
+                out += got
+            print(f"  everyday: {len(out)}/{n} photos", flush=True)
+            if len(out) >= n:
+                break
+    rnd.shuffle(out)
     return out[:n]
 
 
@@ -135,9 +139,11 @@ def one_each(names, n, kind, rnd):
 
     out = []
     with ThreadPoolExecutor(6) as ex:
-        for p in ex.map(one, names[: n * 2]):
-            if p:
-                out.append(p)
+        for k in range(0, len(names), 60):
+            out += [p for p in ex.map(one, names[k:k + 60]) if p]
+            print(f"  {kind}: {len(out)}/{n} photos", flush=True)
+            if len(out) >= n or k > n * 3:
+                break
     return out[:n]
 
 

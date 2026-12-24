@@ -865,7 +865,7 @@ const buf = document.createElement("canvas"), bctx = buf.getContext("2d");
 let DPR = 1;
 function sizeCanvas() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
-  const vw = window.innerWidth, vh = window.innerHeight, fit = Math.min(vw / W, vh / H);
+  const vw = window.innerWidth || W, vh = window.innerHeight || H, fit = Math.min(vw / W, vh / H);
   FW = vw / fit; FH = vh / fit; OX = (FW - W) / 2; OY = (FH - H) / 2; K = fit * DPR;
   for (const c of [cv, buf]) { c.width = Math.round(vw * DPR); c.height = Math.round(vh * DPR); }
 }
@@ -895,10 +895,11 @@ function render(t, key) {
 
 let STYLE = STYLES[0];
 sizeCanvas(); setCurio(KEY);
+addEventListener("resize", sizeCanvas);
 let startedAt = 0;
 render(0);
 function frame() { render(Math.min((performance.now() - startedAt) / 1000, END + 30)); requestAnimationFrame(frame); }
-function start() { if (startedAt) return; startedAt = performance.now(); requestAnimationFrame(frame); } // called by the app when the sound starts
+function start() { if (startedAt) return; sizeCanvas(); startedAt = performance.now(); requestAnimationFrame(frame); } // called by the app when the sound starts
 </script>
 </body>
 </html>

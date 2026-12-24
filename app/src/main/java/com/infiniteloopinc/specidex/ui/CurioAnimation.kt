@@ -36,6 +36,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -123,7 +124,7 @@ fun CurioAnimation(curio: String, onDone: () -> Unit) {
                     factory = {
                         page.also { web ->
                             // Load once it has a size: the page lays itself out from the screen's shape.
-                            web.post { web.loadUrl("file:///android_asset/$DIR/index.html#$curio,${CardBacks.selected(context).key}") }
+                            web.doOnLayout { web.loadUrl("file:///android_asset/$DIR/index.html#$curio,${CardBacks.selected(context).key}") }
                         }
                     },
                     modifier = Modifier.fillMaxSize(),

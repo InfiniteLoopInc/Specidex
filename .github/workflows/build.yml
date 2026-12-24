@@ -28,65 +28,30 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 1. Offline identification models (cached between builds)
-      - name: Restore models
-        uses: actions/cache/restore@v4
-        with:
-          path: app/src/main/assets/models
-          key: models-${{ hashFiles('tools/fetch_models.py') }}
+      # 1. The identification model and species data, prepared beforehand and kept in the "models"
+      #    release (workflows "Prepare model" and "Species data"). To switch model, change MODEL:
+      #    bioclip-2.5 (sharper, bigger, slower) or bioclip-2. Both know the same species.
+      - name: Get the model and species data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL: bioclip-2.5
+          BITS: int8
+        run: |
+          A=app/src/main/assets; mkdir -p $A/bioclip dl
+          gh release download models -D dl -p "${MODEL}_${BITS}.onnx" -p "${MODEL}_text_f16.bin" -p "${MODEL}_meta.json" -p species.json
+          mv dl/${MODEL}_${BITS}.onnx $A/bioclip/visual_int8.onnx
+          mv dl/${MODEL}_text_f16.bin $A/bioclip/text_f16.bin
+          mv dl/${MODEL}_meta.json $A/bioclip/meta.json
+          mv dl/species.json $A/species.json
+          ls -la $A $A/bioclip
 
-      - name: Download models
-        run: python tools/fetch_models.py
-
-      - name: Save models
-        uses: actions/cache/save@v4
-        continue-on-error: true  # already saved by an earlier run
-        with:
-          path: app/src/main/assets/models
-          key: models-${{ hashFiles('tools/fetch_models.py') }}
-
-      # 2. Species facts + rarity (GBIF, IUCN, Wikipedia), baked into the app
-      - name: Restore species lookups
-        uses: actions/cache/restore@v4
-        with:
-          path: tools/.cache
-          key: species-${{ github.run_id }}
-          restore-keys: species-
-
-      - name: Build species data
-        run: python tools/build_species_data.py
-
-      # Saved even if a later step fails, so finished lookups are never repeated.
-      - name: Save species lookups
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: tools/.cache
-          key: species-${{ github.run_id }}
-
-      # 3. BioCLIP, the main identification model
-      - name: Install BioCLIP tools
+      # 2. Tools for the secret catches
+      - name: Install Python tools
         run: |
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -U open_clip_torch timm onnx onnxruntime onnxscript pillow numpy
 
-      - name: Restore BioCLIP export
-        uses: actions/cache/restore@v4
-        with:
-          path: tools/.bioclip_cache
-          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
-          restore-keys: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-
-
-      - name: Export BioCLIP
-        run: python tools/bioclip_export.py
-
-      - name: Save BioCLIP export
-        uses: actions/cache/save@v4
-        with:
-          path: tools/.bioclip_cache
-          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-${{ github.run_id }}
-
-      # Secret catches (MobileCLIP-S1)
+      # 3. Secret catches (MobileCLIP-S1)
       - name: Restore secrets export
         uses: actions/cache/restore@v4
         with:
@@ -102,10 +67,6 @@ jobs:
         with:
           path: tools/.secrets_cache
           key: secrets-${{ hashFiles('tools/secrets_export.py', 'tools/secrets_test.py') }}-${{ github.run_id }}
-
-      # The older TFLite models are only needed for their labels when BioCLIP is in the app.
-      - name: Leave TFLite models out of the APK
-        run: rm -f app/src/main/assets/models/*.tflite
 
       # 4. The app
       - uses: gradle/actions/setup-gradle@v4

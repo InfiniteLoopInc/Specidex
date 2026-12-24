@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a model tested by compare_models.py into files the app can ship.
 
-  python tools/model_pack.py text <v2|v2.5> <style>   species descriptions -> pack/<name>_text_f16.bin, _meta.json
+  python tools/model_pack.py text <v2|v2.5>   species descriptions -> pack/<name>_text_f16.bin, _meta.json
   python tools/model_pack.py visual                   BioCLIP 2.5's image half -> pack/bioclip-2.5_int8.onnx, _int4.onnx
   python tools/model_pack.py check <file>             the shrunk model against the full one, on the test photos
   python tools/model_pack.py tune                     how sure the app must be before it names a species
@@ -24,6 +24,10 @@ import compare_models as c  # noqa: E402
 PACK = c.ROOT / "pack"
 TMP = c.ROOT / "pack_tmp"
 FILE = {"v2": "bioclip-2", "v2.5": "bioclip-2.5"}
+# From "tune" on 600 everyday photos, with and without a country, 30,000 species. BioCLIP 2.5 is
+# overconfident as it comes; at half softness it's wrong 7% of the time instead of 14%, and exact 77%.
+# (wording, softness, confidence needed, lead needed)
+TUNED = {"v2": ("scientific", 1.0, 0.5, 1.6), "v2.5": ("taxonomic", 0.5, 0.5, 1.6)}
 MEAN, STD = [0.48145466, 0.4578275, 0.40821073], [0.26862954, 0.26130258, 0.27577711]
 
 
@@ -57,13 +61,14 @@ def photo_embeddings(model):
     return e
 
 
-def text(model, style):
+def text(model):
+    style, soft, conf, lead = TUNED[model]
     from bioclip_export import NONE_PROMPTS
     PACK.mkdir(exist_ok=True)
     full, none, scale = texts(model, style)
     np.concatenate([full, none]).astype("<f2").tofile(PACK / f"{FILE[model]}_text_f16.bin")
     (PACK / f"{FILE[model]}_meta.json").write_text(json.dumps({
-        "ids": plan()["ids"] + [f"_none:{p}" for p in NONE_PROMPTS], "dim": int(full.shape[1]), "logit_scale": scale,
+        "ids": plan()["ids"] + [f"_none:{p}" for p in NONE_PROMPTS], "dim": int(full.shape[1]), "logit_scale": scale * soft, "min_confidence": conf, "min_lead": lead,
         "mean": MEAN, "std": STD, "size": 224, "model": c.MODELS[model], "text_style": style}))
     print(f"{model}: {full.shape[0]} species, {full.shape[1]} numbers each")
 
@@ -113,6 +118,7 @@ def visual():
             f.unlink()
     print("exported,", sum(f.stat().st_size for f in one.parent.iterdir()) / 1e6, "MB", flush=True)
 
+    big = onnx.load(str(one))  # saving moved the weights out of it
     q = MatMul4BitsQuantizer(big, block_size=32, is_symmetric=True, accuracy_level=4)
     q.process()
     out4 = PACK / "bioclip-2.5_int4.onnx"
@@ -129,7 +135,8 @@ def check(path):
     import onnxruntime as ort
     p = plan()
     want = photo_embeddings("v2.5")
-    full, none, scale = texts("v2.5", "scientific")
+    full, none, scale = texts("v2.5", TUNED["v2.5"][0])
+    scale *= TUNED["v2.5"][1]
     mat = np.concatenate([full, none]).astype(np.float32)
     so = ort.SessionOptions()
     so.intra_op_num_threads = os.cpu_count() or 2

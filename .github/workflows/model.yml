@@ -11,9 +11,10 @@ on:
       text_run:
         description: Compare models run that holds the species descriptions
         default: "51670970194"
-      style:
-        description: Wording of the species descriptions (scientific, taxonomic or mixed)
-        default: "scientific"
+      tune:
+        description: Also look for the best confidence settings (see TUNED in model_pack.py)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,6 +25,7 @@ env:
 
 jobs:
   tune:
+    if: inputs.tune
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -61,8 +63,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {pattern: "text-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
       - run: |
-          python tools/model_pack.py text v2 ${{ inputs.style }}
-          python tools/model_pack.py text v2.5 ${{ inputs.style }}
+          python tools/model_pack.py text v2
+          python tools/model_pack.py text v2.5
           python tools/model_pack.py visual
           ls -la pack
       - run: python tools/model_pack.py check pack/bioclip-2.5_int4.onnx

@@ -11,12 +11,20 @@ on:
       each:
         description: Known species and new species to test (this many of each)
         default: "300"
+      from_run:
+        description: Reuse the photos and photo results of this earlier run (its number in the address bar); empty for a fresh test
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # to reuse an earlier run's results
 
 env:
   PIP: torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
 jobs:
   prepare:
+    if: inputs.from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -54,11 +62,28 @@ jobs:
 
   text:
     needs: prepare
+    if: "!cancelled() && (needs.prepare.result == 'success' || inputs.from_run != '')"
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
       matrix:
-        model: ["v2", "v2.5"]
+        include: # the bigger model reads much more slowly
+          - {model: "v2", shard: 0, shards: 4}
+          - {model: "v2", shard: 1, shards: 4}
+          - {model: "v2", shard: 2, shards: 4}
+          - {model: "v2", shard: 3, shards: 4}
+          - {model: "v2.5", shard: 0, shards: 12}
+          - {model: "v2.5", shard: 1, shards: 12}
+          - {model: "v2.5", shard: 2, shards: 12}
+          - {model: "v2.5", shard: 3, shards: 12}
+          - {model: "v2.5", shard: 4, shards: 12}
+          - {model: "v2.5", shard: 5, shards: 12}
+          - {model: "v2.5", shard: 6, shards: 12}
+          - {model: "v2.5", shard: 7, shards: 12}
+          - {model: "v2.5", shard: 8, shards: 12}
+          - {model: "v2.5", shard: 9, shards: 12}
+          - {model: "v2.5", shard: 10, shards: 12}
+          - {model: "v2.5", shard: 11, shards: 12}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,10 +94,12 @@ jobs:
         with:
           name: plan
           path: compare
-      - run: python tools/compare_models.py text ${{ matrix.model }}
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - run: python tools/compare_models.py text ${{ matrix.model }} ${{ matrix.shard }} ${{ matrix.shards }}
       - uses: actions/upload-artifact@v4
         with:
-          name: text-${{ matrix.model }}
+          name: text-${{ matrix.model }}-${{ matrix.shard }}
           path: compare/text-*.npz
           retention-days: 7
 
@@ -103,6 +130,7 @@ jobs:
 
   report:
     needs: [text, images]
+    if: "!cancelled() && needs.text.result == 'success' && (needs.images.result == 'success' || inputs.from_run != '')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -112,6 +140,20 @@ jobs:
       - run: pip install numpy
       - uses: actions/download-artifact@v4
         with:
+          name: plan
+          path: compare
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: img-*
+          path: compare
+          merge-multiple: true
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: text-*
           path: compare
           merge-multiple: true
       - run: python tools/compare_models.py report

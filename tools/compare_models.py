@@ -5,7 +5,7 @@ Runs in three stages, so GitHub can spread the slow part over several machines
 (.github/workflows/compare.yml):
 
   prepare  build a longer species list and collect test photos      -> compare/plan.json, photos
-  text     describe every species with one model                    -> compare/text-<model>.npz
+  text     describe every species with one model                    -> compare/text-<model>-<shard>.npz
   images   run one share of the photos through one model            -> compare/img-<model>-<shard>.npz
   report   score every combination the way the app decides          -> compare.md
 
@@ -219,11 +219,11 @@ def load(model):
     return torch, m, pre, open_clip.get_tokenizer(MODELS[model])
 
 
-def text(model):
+def text(model, shard, shards):
     from bioclip_export import NONE_PROMPTS, prompts
     plan = json.loads((WORK / "plan.json").read_text())
     torch, m, _, tok = load(model)
-    rows = [prompts(i, plan["info"][i]) for i in plan["ids"]]
+    rows = [prompts(i, plan["info"][i]) for i in plan["ids"][shard::shards]]
 
     def encode(texts):
         out = []
@@ -235,7 +235,7 @@ def text(model):
                     print(f"  {k}/{len(texts)}", flush=True)
         return np.concatenate(out)
 
-    np.savez(WORK / f"text-{model}.npz", none=encode(NONE_PROMPTS), scale=float(m.logit_scale.exp()),
+    np.savez(WORK / f"text-{model}-{shard}.npz", shards=shards, none=encode(NONE_PROMPTS), scale=float(m.logit_scale.exp()),
              params=sum(p.numel() for p in m.visual.parameters()), **{s: encode([r[s] for r in rows]) for s in STYLES})
 
 
@@ -302,7 +302,15 @@ def report():
 
     embs, texts, secs = {}, {}, {}
     for m in MODELS:
-        texts[m] = np.load(WORK / f"text-{m}.npz")
+        slices = {int(f.stem.rsplit("-", 1)[1]): np.load(f) for f in WORK.glob(f"text-{m}-*.npz")}
+        step = int(slices[0]["shards"])
+        assert len(slices) == step, f"{m}: some descriptions are missing"
+        texts[m] = {k: slices[0][k] for k in ("none", "scale", "params")}
+        for style in STYLES:
+            full = np.zeros((len(ids), slices[0][style].shape[1]), np.float16)
+            for k, part in slices.items():
+                full[k::step] = part[style]
+            texts[m][style] = full
         parts = [np.load(f) for f in sorted(WORK.glob(f"img-{m}-*.npz"))]
         e = np.zeros((len(photos),) + parts[0]["emb"].shape[1:], np.float32)
         seen = np.zeros(len(photos), bool)
@@ -412,5 +420,6 @@ def report():
 
 if __name__ == "__main__":
     stage, *rest = sys.argv[1:]
-    {"prepare": prepare, "text": text, "report": report,
+    {"prepare": prepare, "report": report,
+     "text": lambda m, a, b: text(m, int(a), int(b)),
      "images": lambda m, a, b: images(m, int(a), int(b))}[stage](*rest)

@@ -1,0 +1,61 @@
+name: Species data
+
+# Run from the Actions tab when species, fun facts or rarity rules change. Builds species.json
+# with the 30,000-species list and publishes it to the "models" release for build.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      list_run:
+        description: Compare models run that holds the longer list; empty to reuse the published one
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  species:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/assets/models
+          key: models-${{ hashFiles('tools/fetch_models.py') }}
+      - run: python tools/fetch_models.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: species-
+      - if: inputs.list_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: plan, path: compare, run-id: "${{ inputs.list_run }}", github-token: "${{ github.token }}"}
+      - name: Get the longer list
+        run: |
+          gh release view models >/dev/null 2>&1 || gh release create models --prerelease --latest=false \
+            --title "Identification models" --notes "Model files that build.yml puts into the app. Not an app download."
+          if [ -f compare/plan.json ]; then
+            python -c "import json; p = json.load(open('compare/plan.json')); json.dump({'ids': p['ids'], 'info': p['info']}, open('species_list.json', 'w'), ensure_ascii=False)"
+            gh release upload models species_list.json --clobber
+          else
+            gh release download models -p species_list.json
+          fi
+      - name: Build species data
+        env:
+          LONGER_LIST: species_list.json
+          PYTHONUNBUFFERED: "1"
+        run: timeout 300m python tools/build_species_data.py
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: gh release upload models app/src/main/assets/species.json --clobber

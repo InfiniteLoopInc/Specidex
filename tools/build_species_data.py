@@ -420,6 +420,71 @@ def assign_rarity(species):
         s["rarity"] = tier
 
 
+# ---------------------------------------------------------------- the longer list
+def sightings(key):
+    """How many wild sightings GBIF has (from the same cached answer as the countries)."""
+    d = get_json(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&facet=country"
+                 "&facetLimit=300&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT") if key else None
+    return d.get("count") if d else None
+
+
+def lookup_extra(item):
+    """Card data for a species from the longer list; taxonomy and countries are already known."""
+    name, i = item
+    w = wiki_summary(name)
+    summary = wiki_common = None
+    if w and w["extract"] and wiki_is_about(name, w):
+        summary = w["extract"]
+        t = re.sub(r"\s*\(.*\)$", "", w["title"]).strip()
+        if t.lower() != name.lower():
+            wiki_common = t
+    common = i.get("common") or wiki_common or name
+    common = common[0].upper() + common[1:]
+    if summary and len(summary) > 700:
+        cut = summary[:700]
+        summary = cut[: cut.rfind(". ") + 1] if ". " in cut else cut + "…"
+    if not summary:
+        bits = [f"a member of the family {i['family']}"] if i.get("family") else []
+        bits += [f"in the order {i['order']}"] if i.get("order") else []
+        summary = f"{common} ({name}) is " + (" ".join(bits) if bits else "a living organism") + "."
+    return name, {
+        "sci": name, "common": common, "group": i.get("group") or "other", "rank": "SPECIES",
+        **{k: i.get(k) for k in ("kingdom", "phylum", "class", "order", "family")},
+        "occ": sightings(i.get("key")), "iucn": gbif_iucn(i["key"]) if i.get("key") else None,
+        "countries": i.get("countries"), "summary": summary,
+    }
+
+
+def add_longer_list(species, plan):
+    """Adds the species from a "Compare models" plan. Rarities already given out never change:
+    new species are placed among all species by sightings, the old ones keep theirs."""
+    info = json.loads(Path(plan).read_text())
+    info = {n: info["info"][n] for n in info["ids"]}
+    extra = [(n, i) for n, i in info.items() if n not in species]
+    print(f"Longer list: looking up {len(extra)} more species…", flush=True)
+    new = {}
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for name, data in ex.map(lookup_extra, extra):
+            new[name] = data
+            if len(new) % 1000 == 0:
+                print(f"  {len(new)}/{len(extra)}", flush=True)
+                save_cache()
+    save_cache()
+    seen = {}
+    for sid, s in species.items():
+        v = sightings(info[sid].get("key")) if sid in info else None
+        seen[sid] = dict(s, occ=v if v else s["occ"])
+    seen.update({sid: dict(s) for sid, s in new.items()})
+    assign_rarity(seen)
+    for sid, s in new.items():
+        s["rarity"] = seen[sid]["rarity"]
+        species[sid] = s
+    c = [sum(s["rarity"] == t for s in new.values()) for t in range(5)]
+    print("  new species: " + ", ".join(f"{TIERS[t]} {c[t]}" for t in range(5)))
+    print(f"  {sum(1 for s in new.values() if s['summary'].endswith('.') and ' is a member of the family ' in s['summary'])} without a Wikipedia summary, "
+          f"{sum(1 for s in new.values() if not s['occ'])} without sightings, {sum(1 for s in new.values() if s['common'] == s['sci'])} without a common name")
+
+
 # ---------------------------------------------------------------- main
 def main():
     load_cache()
@@ -462,6 +527,9 @@ def main():
         if name in species:
             species[name]["inat"] = count
     assign_rarity(species)
+    plan = __import__("os").environ.get("LONGER_LIST")
+    if plan:
+        add_longer_list(species, plan)
 
     # Hand-picked fun facts: per species, or for a whole family ("family:Tipulidae").
     family_facts = {}

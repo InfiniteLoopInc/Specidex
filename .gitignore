@@ -19,3 +19,5 @@ tools/.secrets_cache/
 app/src/main/assets/secrets/
 compare/
 compare.md
+pack/
+pack_tmp/

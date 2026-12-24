@@ -1,0 +1,81 @@
+name: Prepare model
+
+# Run from the Actions tab after "Compare models". Shrinks BioCLIP 2.5 for phones, checks it
+# against the full model, and publishes the files as the "models" release for build.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      photos_run:
+        description: Compare models run that holds the photos and photo results
+        default: "51648906155"
+      text_run:
+        description: Compare models run that holds the species descriptions
+        default: "51670970194"
+      style:
+        description: Wording of the species descriptions (scientific, taxonomic or mixed)
+        default: "scientific"
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  tune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with: {name: plan, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "img-*", merge-multiple: true, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "text-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
+      - run: python tools/model_pack.py tune
+
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # The same ONNX Runtime version as the app
+      - run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install open_clip_torch pillow "numpy<2.3" "onnx==1.17.0" "onnxruntime==1.20.1"
+      - uses: actions/download-artifact@v4
+        with: {name: plan, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "img-v2.5-*", merge-multiple: true, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "text-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
+      - run: |
+          python tools/model_pack.py text v2 ${{ inputs.style }}
+          python tools/model_pack.py text v2.5 ${{ inputs.style }}
+          python tools/model_pack.py visual
+          ls -la pack
+      - run: python tools/model_pack.py check pack/bioclip-2.5_int4.onnx
+      - run: python tools/model_pack.py check pack/bioclip-2.5_int8.onnx
+      # The current model too, so going back only means changing one word in build.yml
+      - uses: actions/cache/restore@v4
+        with:
+          path: tools/.bioclip_cache
+          key: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-none
+          restore-keys: bioclip-${{ hashFiles('tools/bioclip_export.py') }}-
+      - run: cp tools/.bioclip_cache/visual_int8.onnx pack/bioclip-2_int8.onnx
+      - name: Publish
+        run: |
+          gh release view models >/dev/null 2>&1 || gh release create models --prerelease --latest=false \
+            --title "Identification models" --notes "Model files that build.yml puts into the app. Not an app download."
+          gh release upload models pack/* --clobber

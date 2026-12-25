@@ -29,8 +29,7 @@ jobs:
           python-version: "3.12"
 
       # 1. The identification model and species data, prepared beforehand and kept in the "models"
-      #    release (workflows "Prepare model" and "Species data"). To switch model, change MODEL:
-      #    bioclip-2.5 (sharper, bigger, slower) or bioclip-2. Both know the same species.
+      #    release (workflows "Prepare model" and "Species data").
       - name: Get the model and species data
         env:
           GH_TOKEN: ${{ github.token }}

@@ -36,8 +36,6 @@ The `models` release is filled by two workflows you run by hand from the Actions
 - **Species data** (`tools/build_species_data.py`): names, facts, countries and rarity. Run it after changing `fun_facts.tsv` or the rarity rules.
 - **Prepare model** (`tools/model_pack.py`): shrinks the model for the phone and tunes how sure it must be before naming a species.
 
-To switch model, change `MODEL` in `build.yml` (`bioclip-2.5` or the smaller, faster `bioclip-2`). Both know the same 50,000 species.
-
 **Compare models** (`tools/compare_models.py`) measures accuracy on recent expert-verified iNaturalist photos.
 
 To build locally you need JDK 17, Python 3, Gradle 8.14 and the Android SDK:

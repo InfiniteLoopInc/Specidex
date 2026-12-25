@@ -1,7 +1,7 @@
 name: Publish longer list
 
 # Run from the Actions tab after "Extend species list". Puts the longer list into the "models"
-# release for both models; then run "Species data", and build the app.
+# release; then run "Species data", and build the app.
 on:
   workflow_dispatch:
     inputs:
@@ -20,28 +20,7 @@ permissions:
   actions: read
 
 jobs:
-  smaller-model: # so the app can go back to BioCLIP 2 and still know every species
-    runs-on: ubuntu-latest
-    timeout-minutes: 330
-    strategy:
-      matrix:
-        shard: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: |
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install numpy pillow open_clip_torch
-      - uses: actions/download-artifact@v4
-        with: {name: longer, path: compare, run-id: "${{ inputs.extend_run }}", github-token: "${{ github.token }}"}
-      - run: python tools/extend_list.py text ${{ matrix.shard }} 4 v2
-      - uses: actions/upload-artifact@v4
-        with: {name: "more-v2-${{ matrix.shard }}", path: "compare/more-v2-*.npz", retention-days: 14}
-
   publish:
-    needs: smaller-model
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,16 +33,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: plan, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
-        with: {pattern: "text-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
+        with: {pattern: "text-v2.5-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
         with: {name: longer, path: compare, run-id: "${{ inputs.extend_run }}", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
         with: {pattern: "more-*", merge-multiple: true, path: compare, run-id: "${{ inputs.extend_run }}", github-token: "${{ github.token }}"}
-      - uses: actions/download-artifact@v4
-        with: {pattern: "more-v2-*", merge-multiple: true, path: compare}
       - run: |
           python tools/model_pack.py list
-          python tools/model_pack.py text v2
           python tools/model_pack.py text v2.5
           ls -la pack
       - env:

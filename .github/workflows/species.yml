@@ -1,7 +1,7 @@
 name: Species data
 
 # Run from the Actions tab when species, fun facts or rarity rules change. Builds species.json
-# with the 30,000-species list and publishes it to the "models" release for build.yml.
+# with the 50,000-species list and publishes it to the "models" release for build.yml.
 on:
   workflow_dispatch:
     inputs:

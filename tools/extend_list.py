@@ -2,7 +2,7 @@
 """Try an even longer species list with the model the app uses. Doesn't change the app.
 
   lookup <size>            the next most-observed species, with family and countries -> compare/longer.json
-  text <shard> <shards>    describe the new ones with BioCLIP 2.5                    -> compare/more-<shard>.npz
+  text <shard> <shards> [v2]  describe the new ones with BioCLIP 2.5, or BioCLIP 2   -> compare/more-[v2-]<shard>.npz
   report                   score the current and longer lists on the test photos     -> compare/extend.md
 
 Needs the photos and results of a "Compare models" run in compare/ (.github/workflows/extend.yml).
@@ -95,17 +95,19 @@ def lookup(size):
     LONGER.write_text(json.dumps({"ids": names, "info": info}))
 
 
-def text(shard, shards):
+def text(shard, shards, model="v2.5"):
     from bioclip_export import prompts
+    from model_pack import TUNED
+    style = TUNED[model][0]
     more = json.loads(LONGER.read_text())
-    rows = [prompts(i, more["info"][i])["taxonomic"] for i in more["ids"][int(shard)::int(shards)]]
-    torch, m, _, tok = c.load("v2.5")
+    rows = [prompts(i, more["info"][i])[style] for i in more["ids"][int(shard)::int(shards)]]
+    torch, m, _, tok = c.load(model)
     out = []
     with torch.no_grad():
         for k in range(0, len(rows), 256):
             t = m.encode_text(tok(rows[k:k + 256]))
             out.append((t / t.norm(dim=-1, keepdim=True)).numpy().astype(np.float16))
-    np.savez(c.WORK / f"more-{shard}.npz", shards=int(shards), taxonomic=np.concatenate(out))
+    np.savez(c.WORK / f"more-{'v2-' if model == 'v2' else ''}{shard}.npz", shards=int(shards), **{style: np.concatenate(out)})
 
 
 def report():
@@ -113,7 +115,7 @@ def report():
     plan, more = mp.plan(), json.loads(LONGER.read_text())
     style, soft, conf0, lead0 = mp.TUNED["v2.5"]
     full, none, scale = mp.texts("v2.5", style)
-    parts = {int(f.stem.split("-")[1]): np.load(f) for f in c.WORK.glob("more-*.npz")}
+    parts = {int(f.stem.split("-")[1]): np.load(f) for f in c.WORK.glob("more-[0-9]*.npz")}
     step = int(parts[0]["shards"])
     assert len(parts) == step
     extra = np.zeros((len(more["ids"]), full.shape[1]), np.float16)

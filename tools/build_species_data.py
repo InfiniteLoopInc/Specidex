@@ -421,8 +421,8 @@ def assign_rarity(species, cuts=(0.04, 0.12, 0.30, 0.60)):
 
 
 # ---------------------------------------------------------------- the longer list
-# The longer list reaches much further into seldom-seen species, so a smaller share of it is Common.
-LONG_CUTS = (0.04, 0.14, 0.38, 0.72)
+# The longer list (50,000) reaches much further into seldom-seen species, so a smaller share of it is Common.
+LONG_CUTS = (0.04, 0.16, 0.45, 0.80)
 
 
 def sightings(key):

@@ -86,9 +86,9 @@ class SpeciesDb(
     }
 
     companion object {
-        /** Reads the file piece by piece: with 30,000 species, all of it at once would fill the phone's memory. */
+        /** Reads the file piece by piece: with 50,000 species, all of it at once would fill the phone's memory. */
         fun load(context: Context): SpeciesDb {
-            val species = HashMap<String, Species>(40_000)
+            val species = HashMap<String, Species>(70_000)
             val models = HashMap<String, List<LabelRef?>>()
             val familyFacts = HashMap<String, String>()
             val shared = HashMap<String, String>() // one copy of each country code, family, order…

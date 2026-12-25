@@ -17,7 +17,7 @@ a card with its rarity, points and facts.
 
 | Part | What it does |
 | --- | --- |
-| Identification | [BioCLIP 2.5](https://huggingface.co/imageomics/bioclip-2.5-vith14) (Imageomics, MIT licence) runs on the phone with ONNX Runtime, shrunk to 8-bit (~640 MB). Species not recorded in the country you pick in the country menu count for less. With Worldwide picked there is no country hint, and the app never reads your location or phone region. Secret catches use MobileCLIP-S1 (Apple). It compares your photo with descriptions of 30,000 species: the most-observed ones on iNaturalist. When unsure of the species it can still name the genus, family or order. |
+| Identification | [BioCLIP 2.5](https://huggingface.co/imageomics/bioclip-2.5-vith14) (Imageomics, MIT licence) runs on the phone with ONNX Runtime, shrunk to 8-bit (~640 MB). Species not recorded in the country you pick in the country menu count for less. With Worldwide picked there is no country hint, and the app never reads your location or phone region. Secret catches use MobileCLIP-S1 (Apple). It compares your photo with descriptions of 50,000 species: the most-observed ones on iNaturalist. When unsure of the species it can still name the genus, family or order. |
 | Rarity | Worked out at build time from how many wild sightings each species has on [GBIF](https://www.gbif.org) (fewer = rarer), compared within its group. Species listed as Vulnerable or Endangered on the IUCN Red List are bumped up. Domestic animals and household species (house flies, cockroaches, house spiders…) are always Common, since few people bother recording them. |
 | Points | Common 10 · Uncommon 25 · Rare 60 · Epic 150 · Legendary 400, for the first catch of each species. |
 | Facts | Short summaries from Wikipedia, plus taxonomy and conservation status, all bundled in the app. |
@@ -36,7 +36,7 @@ The `models` release is filled by two workflows you run by hand from the Actions
 - **Species data** (`tools/build_species_data.py`): names, facts, countries and rarity. Run it after changing `fun_facts.tsv` or the rarity rules.
 - **Prepare model** (`tools/model_pack.py`): shrinks the model for the phone and tunes how sure it must be before naming a species.
 
-To switch model, change `MODEL` in `build.yml` (`bioclip-2.5` or the smaller, faster `bioclip-2`). Both know the same 30,000 species.
+To switch model, change `MODEL` in `build.yml` (`bioclip-2.5` or the smaller, faster `bioclip-2`). Both know the same 50,000 species.
 
 **Compare models** (`tools/compare_models.py`) measures accuracy on recent expert-verified iNaturalist photos.
 

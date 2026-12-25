@@ -2,6 +2,8 @@
 """Turn a model tested by compare_models.py into files the app can ship.
 
   python tools/model_pack.py text <v2|v2.5>   species descriptions -> pack/<name>_text_f16.bin, _meta.json
+                                                      (with the longer list if compare/longer.json is there)
+  python tools/model_pack.py list                     the species list for build_species_data.py -> pack/species_list.json
   python tools/model_pack.py visual                   BioCLIP 2.5's image half -> pack/bioclip-2.5_int8.onnx, _int4.onnx
   python tools/model_pack.py check <file>             the shrunk model against the full one, on the test photos
   python tools/model_pack.py tune                     how sure the app must be before it names a species
@@ -61,14 +63,38 @@ def photo_embeddings(model):
     return e
 
 
+def longer():
+    f = c.WORK / "longer.json"
+    return json.loads(f.read_text()) if f.exists() else {"ids": [], "info": {}}
+
+
+def species_list():
+    PACK.mkdir(exist_ok=True)
+    p, more = plan(), longer()
+    out = {"ids": p["ids"] + more["ids"], "info": p["info"] | more["info"]}
+    assert len(set(out["ids"])) == len(out["ids"]) == len(out["info"])
+    (PACK / "species_list.json").write_text(json.dumps(out, ensure_ascii=False))
+    print(len(out["ids"]), "species in the list")
+
+
 def text(model):
     style, soft, conf, lead = TUNED[model]
     from bioclip_export import NONE_PROMPTS
     PACK.mkdir(exist_ok=True)
     full, none, scale = texts(model, style)
+    ids, more = plan()["ids"], longer()["ids"]
+    if more:  # descriptions of the longer list, from extend_list.py text
+        parts = {int(f.stem.rsplit("-", 1)[1]): np.load(f) for f in c.WORK.glob("more-v2-*.npz" if model == "v2" else "more-[0-9]*.npz")}
+        step = int(parts[0]["shards"])
+        assert len(parts) == step
+        extra = np.zeros((len(more), full.shape[1]), np.float16)
+        for k, part in parts.items():
+            extra[k::step] = part[style]
+        assert (np.abs(np.linalg.norm(extra.astype(np.float32), axis=1) - 1) < 0.05).all()
+        full, ids = np.concatenate([full, extra]), ids + more
     np.concatenate([full, none]).astype("<f2").tofile(PACK / f"{FILE[model]}_text_f16.bin")
     (PACK / f"{FILE[model]}_meta.json").write_text(json.dumps({
-        "ids": plan()["ids"] + [f"_none:{p}" for p in NONE_PROMPTS], "dim": int(full.shape[1]), "logit_scale": scale * soft, "min_confidence": conf, "min_lead": lead,
+        "ids": ids + [f"_none:{p}" for p in NONE_PROMPTS], "dim": int(full.shape[1]), "logit_scale": scale * soft, "min_confidence": conf, "min_lead": lead,
         "mean": MEAN, "std": STD, "size": 224, "model": c.MODELS[model], "text_style": style}))
     print(f"{model}: {full.shape[0]} species, {full.shape[1]} numbers each")
 
@@ -226,4 +252,4 @@ def tune():
 
 if __name__ == "__main__":
     stage, *rest = sys.argv[1:]
-    {"text": text, "visual": visual, "check": check, "tune": tune}[stage](*rest)
+    {"text": text, "list": species_list, "visual": visual, "check": check, "tune": tune}[stage](*rest)

@@ -67,6 +67,8 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         null
     }
     val usesBioClip: Boolean get() = bio != null
+    private val minConfidence = bio?.minConfidence ?: 0.5f
+    private val minLead = bio?.minLead ?: 1.6f
 
     private val secrets: SecretDetector? = try {
         SecretDetector.load(context)
@@ -134,7 +136,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         if (top != null) {
             val rival = ranked.filter { it !== top && !(!isSpecies(it.species) && it.species.order == top.species.order) }
                 .maxOfOrNull { it.score } ?: 0f
-            if (top.score >= MIN_CONFIDENCE && top.score >= rival * MIN_LEAD) {
+            if (top.score >= minConfidence && top.score >= rival * minLead) {
                 return Identification(top, true, ranked.filter { it !== top })
             }
         }
@@ -151,7 +153,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             val sums = HashMap<String, Float>()
             for (c in ranked) key(c.species)?.let { sums[it] = (sums[it] ?: 0f) + c.score }
             val (taxon, sum) = sums.maxByOrNull { it.value } ?: continue
-            if (sum >= MIN_CONFIDENCE) {
+            if (sum >= minConfidence) {
                 val example = ranked.first { key(it.species) == taxon }.species
                 // If the general model named this group itself, use its name ("Pelican").
                 val label = ranked.firstOrNull { !isSpecies(it.species) && it.species.sci == taxon }?.species?.common
@@ -334,8 +336,6 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
 
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
         private const val OTHER_COUNTRY_WEIGHT = 0.1f
-        private const val MIN_CONFIDENCE = 0.5f
-        private const val MIN_LEAD = 1.6f
 
         private fun mapAsset(context: Context, path: String): MappedByteBuffer {
             context.assets.openFd(path).use { fd ->

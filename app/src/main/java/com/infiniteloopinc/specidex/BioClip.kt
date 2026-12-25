@@ -7,47 +7,59 @@ import android.content.Context
 import android.graphics.Bitmap
 import org.json.JSONObject
 import java.io.File
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import java.nio.channels.FileChannel
 import kotlin.math.exp
 
 /**
  * BioCLIP (imageomics/bioclip, MIT licence) running on the phone with ONNX Runtime.
  *
- * The image encoder turns a photo into 512 numbers; each species has 512 numbers
- * computed from its description at build time (tools/bioclip_export.py). The closest
- * descriptions are the likeliest species. Keep in sync with tools/eval_accuracy.py.
+ * The image encoder turns a photo into a list of numbers; each species has a list
+ * computed from its description beforehand (tools/model_pack.py). The closest
+ * descriptions are the likeliest species. Keep in sync with tools/compare_models.py.
  */
 class BioClip private constructor(
     private val env: OrtEnvironment,
     private val session: OrtSession,
     private val ids: List<String>,
-    private val text: FloatArray, // ids.size x dim, row-major
+    private val text: ShortBuffer, // ids.size x dim float16 values, read straight from the installed app
     private val dim: Int,
     private val logitScale: Float,
     private val mean: FloatArray,
     private val std: FloatArray,
     private val size: Int,
+    /** How sure the app must be before naming a species, tuned per model (tools/model_pack.py tune). */
+    val minConfidence: Float,
+    val minLead: Float,
 ) : AutoCloseable {
 
     /** Probability for every row in [ids], averaged over the given square crops. */
     fun probabilities(crops: List<Bitmap>): FloatArray {
-        val avg = FloatArray(ids.size)
-        for (c in crops) {
-            val e = embed(c)
-            val logits = FloatArray(ids.size)
-            var max = Float.NEGATIVE_INFINITY
-            for (r in ids.indices) {
+        val embeddings = crops.map { embed(it) }
+        val logits = List(crops.size) { FloatArray(ids.size) }
+        val row = ShortArray(dim)
+        val values = FloatArray(dim)
+        val halves = HALVES
+        val rows = text.duplicate()
+        rows.position(0)
+        for (r in ids.indices) {
+            rows.get(row)
+            for (k in 0 until dim) values[k] = halves[row[k].toInt() and 0xFFFF]
+            for (c in embeddings.indices) {
+                val e = embeddings[c]
                 var dot = 0f
-                val base = r * dim
-                for (k in 0 until dim) dot += text[base + k] * e[k]
-                logits[r] = logitScale * dot
-                if (logits[r] > max) max = logits[r]
+                for (k in 0 until dim) dot += values[k] * e[k]
+                logits[c][r] = logitScale * dot
             }
+        }
+        val avg = FloatArray(ids.size)
+        for (l in logits) {
+            val max = l.max()
             var total = 0.0
-            for (r in logits.indices) { logits[r] = exp(logits[r] - max); total += logits[r] }
-            for (r in logits.indices) avg[r] += (logits[r] / total).toFloat() / crops.size
+            for (r in l.indices) { l[r] = exp(l[r] - max); total += l[r] }
+            for (r in l.indices) avg[r] += (l[r] / total).toFloat() / crops.size
         }
         return avg
     }
@@ -88,6 +100,9 @@ class BioClip private constructor(
     companion object {
         private const val DIR = "bioclip"
 
+        /** Every float16 value as a float, so reading the descriptions is a simple lookup. */
+        private val HALVES by lazy { FloatArray(65536) { halfToFloat(it.toShort()) } }
+
         fun load(context: Context): BioClip? {
             val assets = context.assets
             val files = assets.list(DIR)?.toSet() ?: return null
@@ -99,16 +114,17 @@ class BioClip private constructor(
             val dim = meta.getInt("dim")
             fun floats(key: String) = meta.getJSONArray(key).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
 
-            // Species descriptions: float16 on disk -> float32 in memory.
-            val raw = assets.open("$DIR/text_f16.bin").use { it.readBytes() }
-            val halves = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-            val text = FloatArray(halves.remaining()) { halfToFloat(halves.get(it)) }
-            require(text.size == ids.size * dim) { "BioCLIP text size mismatch" }
+            // Species descriptions stay in the installed file; only the parts being read take up memory.
+            val text = assets.openFd("$DIR/text_f16.bin").use { fd ->
+                fd.createInputStream().channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length)
+            }.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            require(text.remaining() == ids.size * dim) { "BioCLIP text size mismatch" }
 
             // ONNX Runtime wants a file path for large models; copy it out of the APK once.
             val model = File(context.noBackupFilesDir, "bioclip_visual_int8.onnx")
             val expected = assets.openFd("$DIR/visual_int8.onnx").use { it.length }
             if (!model.exists() || model.length() != expected) {
+                model.delete() // an older model: make room first
                 val tmp = File(model.parentFile, model.name + ".tmp")
                 assets.open("$DIR/visual_int8.onnx").use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
                 tmp.renameTo(model)
@@ -122,6 +138,7 @@ class BioClip private constructor(
             return BioClip(
                 env, session, ids, text, dim,
                 meta.getDouble("logit_scale").toFloat(), floats("mean"), floats("std"), meta.getInt("size"),
+                meta.optDouble("min_confidence", 0.5).toFloat(), meta.optDouble("min_lead", 1.6).toFloat(),
             )
         }
 

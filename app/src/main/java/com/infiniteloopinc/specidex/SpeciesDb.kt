@@ -1,7 +1,8 @@
 package com.infiniteloopinc.specidex
 
 import android.content.Context
-import org.json.JSONArray
+import android.util.JsonReader
+import android.util.JsonToken
 import org.json.JSONObject
 
 data class Species(
@@ -85,54 +86,106 @@ class SpeciesDb(
     }
 
     companion object {
+        /** Reads the file piece by piece: with 30,000 species, all of it at once would fill the phone's memory. */
         fun load(context: Context): SpeciesDb {
-            val text = try {
-                context.assets.open("species.json").bufferedReader().use { it.readText() }
+            val species = HashMap<String, Species>(40_000)
+            val models = HashMap<String, List<LabelRef?>>()
+            val familyFacts = HashMap<String, String>()
+            val shared = HashMap<String, String>() // one copy of each country code, family, order…
+            try {
+                JsonReader(context.assets.open("species.json").bufferedReader()).use { r ->
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "species" -> r.eachField { id -> species[id] = r.species(id, shared) }
+                        "models" -> r.eachField { name -> models[name] = r.labels() }
+                        "familyFacts" -> r.eachField { family -> familyFacts[family] = r.nextString() }
+                        else -> r.skipValue()
+                    }
+                    r.endObject()
+                }
             } catch (e: Exception) {
+                android.util.Log.e("Specidex", "Could not read the species data", e)
                 return SpeciesDb(emptyMap(), emptyMap())
             }
-            val root = JSONObject(text)
-
-            val species = HashMap<String, Species>()
-            val sp = root.getJSONObject("species")
-            for (id in sp.keys()) {
-                val o = sp.getJSONObject(id)
-                species[id] = Species(
-                    id = id,
-                    sci = o.str("sci") ?: id,
-                    common = o.str("common") ?: id,
-                    group = o.str("group") ?: "other",
-                    rank = o.str("rank"),
-                    cls = o.str("class"),
-                    order = o.str("order"),
-                    family = o.str("family"),
-                    occ = if (o.isNull("occ")) null else o.optLong("occ"),
-                    iucn = o.str("iucn"),
-                    rarity = Rarity.fromTier(o.optInt("rarity", 1)),
-                    summary = o.str("summary") ?: "",
-                    fact = o.str("fact"),
-                    countries = o.optJSONArray("countries")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
-                )
-            }
-
-            val models = HashMap<String, List<LabelRef?>>()
-            val mo = root.getJSONObject("models")
-            for (name in mo.keys()) {
-                val arr = mo.getJSONArray(name)
-                val list = ArrayList<LabelRef?>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val v = arr.opt(i)
-                    list += when (v) {
-                        is String -> LabelRef(v, null)
-                        is JSONArray -> LabelRef(v.getString(0), v.optString(1).ifBlank { null })
-                        else -> null
-                    }
-                }
-                models[name] = list
-            }
-            val familyFacts = HashMap<String, String>()
-            root.optJSONObject("familyFacts")?.let { ff -> for (k in ff.keys()) familyFacts[k] = ff.getString(k) }
             return SpeciesDb(models, species, familyFacts)
+        }
+
+        private inline fun JsonReader.eachField(read: (String) -> Unit) {
+            beginObject()
+            while (hasNext()) read(nextName())
+            endObject()
+        }
+
+        private fun JsonReader.text(): String? =
+            if (peek() == JsonToken.NULL) { nextNull(); null } else nextString().ifBlank { null }
+
+        private fun JsonReader.species(id: String, shared: HashMap<String, String>): Species {
+            fun share(s: String?) = s?.let { shared.getOrPut(it) { it } }
+            var sci: String? = null
+            var common: String? = null
+            var group: String? = null
+            var rank: String? = null
+            var cls: String? = null
+            var order: String? = null
+            var family: String? = null
+            var occ: Long? = null
+            var iucn: String? = null
+            var rarity = 1
+            var summary: String? = null
+            var fact: String? = null
+            var countries: List<String> = emptyList()
+            beginObject()
+            while (hasNext()) {
+                when (nextName()) {
+                    "sci" -> sci = text()
+                    "common" -> common = text()
+                    "group" -> group = share(text())
+                    "rank" -> rank = share(text())
+                    "class" -> cls = share(text())
+                    "order" -> order = share(text())
+                    "family" -> family = share(text())
+                    "occ" -> { if (peek() == JsonToken.NULL) nextNull() else { occ = nextLong() } }
+                    "iucn" -> iucn = share(text())
+                    "rarity" -> rarity = nextInt()
+                    "summary" -> summary = text()
+                    "fact" -> fact = text()
+                    "countries" -> if (peek() == JsonToken.NULL) { nextNull() } else {
+                        val list = ArrayList<String>()
+                        beginArray()
+                        while (hasNext()) share(text())?.let { list += it }
+                        endArray()
+                        list.trimToSize()
+                        countries = list
+                    }
+                    else -> skipValue()
+                }
+            }
+            endObject()
+            return Species(
+                id = id, sci = sci ?: id, common = common ?: id, group = group ?: "other", rank = rank, cls = cls,
+                order = order, family = family, occ = occ, iucn = iucn, rarity = Rarity.fromTier(rarity),
+                summary = summary ?: "", fact = fact, countries = countries,
+            )
+        }
+
+        /** A model's labels: null, "species id", or ["species id", "variant"]. */
+        private fun JsonReader.labels(): List<LabelRef?> {
+            val list = ArrayList<LabelRef?>()
+            beginArray()
+            while (hasNext()) when (peek()) {
+                JsonToken.STRING -> list += LabelRef(nextString(), null)
+                JsonToken.BEGIN_ARRAY -> {
+                    beginArray()
+                    val id = nextString()
+                    val variant = if (hasNext()) text() else null
+                    while (hasNext()) skipValue()
+                    endArray()
+                    list += LabelRef(id, variant)
+                }
+                else -> { skipValue(); list += null }
+            }
+            endArray()
+            return list
         }
     }
 }

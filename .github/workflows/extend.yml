@@ -1,0 +1,96 @@
+name: Extend species list
+
+# Run from the Actions tab. Tests a longer species list with the app's model on the photos of an
+# earlier "Compare models" run (tools/extend_list.py). The app itself isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Total number of species to try
+        default: "50000"
+      photos_run:
+        description: Compare models run that holds the photos and photo results
+        default: "51648906155"
+      text_run:
+        description: Compare models run that holds the current species descriptions
+        default: "51670970194"
+      lookup_run:
+        description: Reuse the longer list from this earlier run; empty to look it up
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  lookup:
+    if: inputs.lookup_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: species-
+      - uses: actions/download-artifact@v4
+        with: {name: plan, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - run: pip install numpy
+      - env:
+          PYTHONUNBUFFERED: "1"
+        run: timeout 320m python tools/extend_list.py lookup ${{ inputs.size }}
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/.cache
+          key: species-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with: {name: longer, path: compare/longer.json, retention-days: 14}
+
+  text:
+    needs: lookup
+    if: "!cancelled() && (needs.lookup.result == 'success' || inputs.lookup_run != '')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy pillow open_clip_torch
+      - uses: actions/download-artifact@v4
+        with: {name: longer, path: compare, run-id: "${{ inputs.lookup_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: python tools/extend_list.py text ${{ matrix.shard }} 8
+      - uses: actions/upload-artifact@v4
+        with: {name: "more-${{ matrix.shard }}", path: "compare/more-*.npz", retention-days: 14}
+
+  report:
+    needs: text
+    if: "!cancelled() && needs.text.result == 'success'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with: {name: plan, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "img-v2.5-*", merge-multiple: true, path: compare, run-id: "${{ inputs.photos_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "text-v2.5-*", merge-multiple: true, path: compare, run-id: "${{ inputs.text_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: longer, path: compare, run-id: "${{ inputs.lookup_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "more-*", merge-multiple: true, path: compare}
+      - run: python tools/extend_list.py report

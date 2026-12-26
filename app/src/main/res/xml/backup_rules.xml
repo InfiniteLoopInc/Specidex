@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Google's cloud backup stops working for an app over 25 MB, which photos would
+     quickly pass, so it holds the catch list and settings. Moving to a new phone copies everything. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="catches.json" />
+        <include domain="file" path="catches.backup.json" />
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="." />
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

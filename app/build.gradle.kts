@@ -15,7 +15,8 @@ android {
         // CI passes the run number so every build can install over the previous one.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.${System.getenv("VERSION_CODE") ?: "0"}"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // The phone test runs on a virtual phone with a PC processor and sets ABIS=x86_64.
+        ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
 
     signingConfigs {

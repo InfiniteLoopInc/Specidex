@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier: the same choice as backup_rules.xml. -->
+<full-backup-content>
+    <include domain="file" path="catches.json" />
+    <include domain="file" path="catches.backup.json" />
+    <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="sharedpref" path="." />
+</full-backup-content>

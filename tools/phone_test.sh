@@ -1,0 +1,82 @@
+#!/bin/bash
+# Runs on a virtual phone from .github/workflows/phone_test.yml: update from the released version, then check
+# storage, memory, the catch list and an identification. Prints FAIL lines and exits 1 if anything is wrong.
+P=com.infiniteloopinc.specidex; D=/data/data/$P; BAD=0
+say() { echo "=== $*"; }
+check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; BAD=1; fi; }
+sh_() { adb shell "$@" | tr -d '\r'; }
+launch() { adb logcat -c; adb shell am start -W -n $P/.MainActivity | grep -i time; }
+stop() { adb shell am force-stop $P; sleep 2; }
+text() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml; }
+ready() { # waits until the Catch button works, and says how long that took
+  local t0=$SECONDS
+  for _ in $(seq 100); do
+    text | grep -q "Opening field guide" || { text | grep -q "Catch" && { echo "ready after about $((SECONDS - t0)) s"; return 0; }; }
+    sleep 1
+  done
+  echo "FAIL the app never got ready"; BAD=1; adb logcat -d | grep -iE "specidex|AndroidRuntime|lowmem" | tail -30; return 1
+}
+tap() { # taps the middle of the first thing whose words match
+  local b; b=$(text | grep -oE "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE "[0-9]+" | tail -4)
+  set -- $b; [ -n "$4" ] && adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+shot() { adb exec-out screencap -p > s.png; python3 -m pip -q install pillow 2>/dev/null
+  python3 -c "from PIL import Image; i=Image.open('s.png').convert('RGB'); i.thumbnail((400,900)); i.save('s.jpg',quality=60)"; echo "SHOT $1 $(base64 -w0 s.jpg)"; }
+memory() { sh_ dumpsys meminfo $P | grep -E "TOTAL PSS|Native Heap  |Java Heap|\.apk mmap|Other mmap" ; sh_ "grep -E 'VmHWM|VmRSS|RssAnon|RssFile' /proc/\$(pidof $P)/status"; }
+put() { adb push "$1" /data/local/tmp/f >/dev/null; adb shell "cp /data/local/tmp/f $D/$2 && chown \$(stat -c %u:%g $D/files) $D/$2 && restorecon $D/$2"; }
+
+adb root; sleep 5; adb wait-for-device
+say "1. The released version"
+adb install -g old.apk; launch; ready; sleep 5; memory
+sh_ "ls -la $D/no_backup"; stop
+
+say "2. A collection: a common bee caught when it was 'Legendary' (400), twice; a snow leopard at 10; an unknown photo"
+python3 - <<PY
+import json
+def c(i, s, t, p): return dict(id=i, speciesId=s, variant=None, time=t, photo="$D/files/catches/%s.jpg" % i, thumb="$D/files/catches/%s_t.jpg" % i, points=p, confidence=0.9, cover=False)
+json.dump([c("a", "Apis mellifera", 1790000000000, 400), c("b", "Apis mellifera", 1790000100000, 0), c("d", "Panthera uncia", 1790000200000, 10)], open("catches.json", "w"))
+json.dump([dict(id="p", time=1790000300000, photo="$D/files/catches/u.jpg", thumb="$D/files/catches/u.jpg")], open("un.json", "w"))
+PY
+for f in a a_t b b_t d d_t u; do put photo.jpg files/catches/$f.jpg; done
+put catches.json files/catches.json; put un.json files/unidentified.json
+
+say "3. Update to the new version"
+adb install -r -g new.apk; launch; ready; sleep 5; memory
+adb logcat -d | grep "Specidex"
+sh_ "ls -la $D/no_backup $D/files; du -sh $D"
+check "old copies deleted" '! sh_ "ls $D/no_backup" | grep -q onnx'
+adb shell cat $D/files/catches.json > now.json; cat now.json; echo
+points() { python3 -c "
+import json; c=json.load(open('now.json')); s=json.load(open('app/src/main/assets/species.json'))['species']; P=[10,25,60,150,400]
+want={k: P[s[k]['rarity']] for k in ('Apis mellifera','Panthera uncia')}
+print('species rarities give', want, 'the list says', [(x['speciesId'], x['points']) for x in c])
+assert len(c)==3 and [x['points'] for x in c]==[want['Apis mellifera'],0,want['Panthera uncia']]"; }
+check "points follow the current rarity" points
+check "spare copy is the same" 'adb shell cat $D/files/catches.backup.json | cmp - now.json'
+shot home
+
+say "4. Identify a seven-spot ladybird from Unidentified"
+tap Unidentified; sleep 3; adb shell input tap 180 560; sleep 3; tap Rescan
+for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -q "sure" && break; done
+echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
+check "recognised" 'echo "$T" | grep -qi "Coccinella septempunctata"'
+memory; shot result; stop
+
+say "5. A damaged list"
+printf '[{"id":"a","speciesId":"Apis mel' > broken.json; put broken.json files/catches.json
+launch; ready; sleep 2; stop
+adb shell cat $D/files/catches.json > after.json
+check "restored from the spare copy" "cmp after.json now.json"
+check "damaged file kept aside" 'sh_ "ls $D/files" | grep -q catches.damaged.json'
+
+say "6. Android's backup, then a fresh install"
+adb shell bmgr enable true; T0=$(sh_ bmgr list transports | grep -o "com.android.localtransport[^ ]*" | head -1); adb shell bmgr transport "$T0"
+adb shell settings put secure backup_local_transport_parameters 'is_encrypted=true'
+sh_ bmgr backupnow $P
+adb uninstall $P; adb install -g new.apk; sh_ bmgr restore 1 $P; sleep 3
+sh_ "ls -la $D/files"
+adb shell cat $D/files/catches.json > restored.json
+check "catch list came back" "cmp restored.json now.json"
+launch; ready; sleep 3; shot restored
+check "no crashes" '! adb logcat -d | grep -q "FATAL EXCEPTION"'
+exit $BAD

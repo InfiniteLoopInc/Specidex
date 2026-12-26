@@ -6,7 +6,7 @@
   report                  learn, test, and write the files for the app   -> trial/dogs.md, trial/pack/
 
 Photos: iNaturalist (Creative Commons), and the Oxford-IIIT Pet dataset (CC BY-SA 4.0), whose breeds are split:
-those used for testing are never used for teaching. iNaturalist test photos are newer than all teaching photos,
+those used for testing are never used for teaching. COCO val2017 (Flickr photos, Creative Commons) gives everyday scenes. iNaturalist test photos are newer than all teaching photos,
 from other people. Photos are only read here: none are kept or put in the app.
 Also uses the fingerprints of the "Teach with photos" and "Insect photo trial" runs. See .github/workflows/dogs.yml.
 """
@@ -36,6 +36,10 @@ RELATIVES = {("Canis lupus",): "Canis lupus", ("Canis familiaris dingo", "Canis 
              **{(n,): n for n in ("Canis latrans", "Canis aureus", "Canis lupaster", "Vulpes vulpes", "Vulpes lagopus", "Urocyon cinereoargenteus",
                                   "Nyctereutes procyonoides", "Cuon alpinus", "Lycaon pictus", "Cerdocyon thous", "Lycalopex culpaeus",
                                   "Crocuta crocuta", "Ursus americanus", "Meles meles", "Felis catus")}}
+# Farm animals and other pets: photos of these aren't verified on iNaturalist, as they aren't wild
+TAME = ["Felis catus", *(p for p in full.PETS if p not in ("Canis familiaris", "Felis catus", "Carassius auratus"))]
+SAME_NAME = {"Sus scrofa domesticus": ("Sus scrofa domesticus", "Sus domesticus")}
+RELATIVES |= {SAME_NAME.get(n, (n,)): n for n in TAME}
 TEST_FROM = pt.TEST_FROM
 SEED = 41
 
@@ -96,7 +100,7 @@ def pick():
         if app not in listed:
             pt.say(f"  {app} isn't in the app")
             continue
-        tid, tame = dog if app == DOG else taxon(names), app in (DOG, "Felis catus")
+        tid, tame = dog if app == DOG else taxon(names), app == DOG or app in TAME
         if not tid:
             pt.say(f"  {names} not found")
             continue
@@ -136,6 +140,24 @@ def pick():
                 img.save(out / f"o{len(jobs)}.jpg", quality=92)
                 jobs.append({"answer": "Felis catus" if cat else DOG, "use": use, "from": "Oxford", "kind": b, "at": None, "file": f"o{len(jobs)}.jpg"})
         pt.say(f"  {'cat' if cat else 'dog'} breeds for testing: {kinds[::2]}")
+    # Everyday scenes: people, rooms, streets, toys, food. Those without a dog must not become one.
+    subprocess.run("cd /tmp && curl -sSfL --retry 5 -O http://images.cocodataset.org/zips/val2017.zip && "
+                   "curl -sSfL --retry 5 -O http://images.cocodataset.org/annotations/annotations_trainval2017.zip && "
+                   "unzip -q val2017.zip && unzip -q annotations_trainval2017.zip", shell=True, check=True)
+    coco = json.loads(Path("/tmp/annotations/instances_val2017.json").read_text())
+    what = {x["id"]: x["name"] for x in coco["categories"]}
+    size, seen, big = {i["id"]: i["width"] * i["height"] for i in coco["images"]}, {}, {}
+    for a in coco["annotations"]:
+        seen.setdefault(a["image_id"], set()).add(what[a["category_id"]])
+        if what[a["category_id"]] == "dog":
+            big[a["image_id"]] = max(big.get(a["image_id"], 0), a["area"] / size[a["image_id"]])
+    scenes = [i for i in sorted(size) if i not in big]
+    rnd.shuffle(scenes)
+    for use, kind, chosen in (("teach", "scene", scenes[:1500]), ("test", "scene", scenes[1500:2500]), ("test", "dog in a scene", [i for i in sorted(big) if big[i] >= 0.15])):
+        for i in chosen:
+            Image.open(f"/tmp/val2017/{i:012d}.jpg").convert("RGB").save(out / f"o{len(jobs)}.jpg", quality=92)
+            jobs.append({"answer": DOG if kind != "scene" else None, "use": use, "from": "COCO", "kind": kind, "at": None, "file": f"o{len(jobs)}.jpg"})
+        pt.say(f"  {kind}, {use}: {len(chosen)}")
     jobs = [j for j in jobs if j["file"]]
     import reverse_geocoder
     spots = [j for j in jobs if j["at"]]
@@ -231,23 +253,25 @@ def report():
     cut_p, cut_n = len(pos) // 4, len(near) // 4
     best = None
     held = lambda v, k: 1 / (1 + np.exp(np.clip(rest(flat(k)) - scale * (flat(k) @ v), -50, 50)))  # noqa: E731
-    for keep in (0.01, 0.03, 0.1, 0.3, 1.0):
-        for lift in (0.5, 1.0):
+    for keep in (0.001, 0.003, 0.01, 0.03):
+        for lift in (0.15, 0.3, 0.6):
             v = learn(pos[cut_p:], near[cut_n:], keep, lift)
             a, b = held(v, pos[:cut_p]).reshape(-1, 3).mean(axis=1), held(v, near[:cut_n]).reshape(-1, 3).mean(axis=1)
             found, false = np.mean(a >= 0.5), np.mean(b >= 0.5)
             pt.say(f"  keep {keep}, lift {lift}: {100 * found:.1f}% of dogs found, {100 * false:.1f}% of relatives and cats called dogs")
-            if best is None or found - 3 * false > best[0]:
-                best = (found - 3 * false, keep, lift)
+            if best is None or found - 5 * false > best[0]:
+                best = (found - 5 * false, keep, lift)
     v = learn(pos, near, *best[1:]).astype("<f2").astype(np.float32)
+    calls = held(v, near).reshape(-1, 3).mean(axis=1) >= 0.5
+    pt.say(f"still called dogs while learning: {Counter(jobs[k]['kind'] for k, x in zip(near, calls) if x).most_common(8)}")
     pt.say(f"chose keep {best[1]}, lift {best[2]}; {np.linalg.norm(v):.2f} long, was {np.linalg.norm(text[row]):.2f}")
 
     taught = text.copy()
     taught[row] = v
     stay = np.arange(len(ids)) != second
     dogs = [k for k, j in enumerate(jobs) if j["use"] == "test"]
-    tests = t1 + t2 + [{"set": "dogs", "group": f"{jobs[k]['from']}: {jobs[k]['answer']}", "kind": jobs[k]["kind"], "answers": [jobs[k]["answer"]] + ([SECOND] if jobs[k]["answer"] == DOG else []),
-                        "species": jobs[k]["answer"], "above": [x for r in ("genus", "family", "order", "class") if (x := info[jobs[k]["answer"]].get(r))],
+    tests = t1 + t2 + [{"set": "dogs", "group": f"{jobs[k]['from']}: {jobs[k]['answer']}", "kind": jobs[k]["kind"], "answers": ([jobs[k]["answer"]] if jobs[k]["answer"] else []) + ([SECOND] if jobs[k]["answer"] == DOG else []),
+                        "species": jobs[k]["answer"] or "scene", "above": [x for r in ("genus", "family", "order", "class") if (x := info[jobs[k]["answer"]].get(r))] if jobs[k]["answer"] else [],
                         "country": jobs[k]["country"]} for k in dogs]
     img = np.concatenate([e1, e2, emb[dogs]])
     meta_conf = meta["min_confidence"]
@@ -300,7 +324,7 @@ def report():
     L += ["", "Photos of something else called a dog:", ""]
     for name, a in results.items():
         x = [(t["species"], r[2]) for k, t in enumerate(tests) if not {DOG, SECOND} & set(t["answers"]) for r in a[k] if r[3] in (DOG, SECOND)]
-        L.append(f"- {name}: {len(x)} of {2 * sum(not {DOG, SECOND} & set(t['answers']) for t in tests):,}: {Counter(x).most_common(6)}")
+        L.append(f"- {name}: {len(x)} of {2 * sum(not {DOG, SECOND} & set(t['answers']) for t in tests):,}: {Counter(x).most_common(12)}")
     L += ["", "Dog breeds never used for teaching (exact, today -> both), and what the others are called:", ""]
     for b in sorted({t["kind"] for t in tests if t["set"] == "dogs" and t["group"] == f"Oxford: {DOG}"}):
         ks = [k for k, t in enumerate(tests) if t.get("kind") == b]

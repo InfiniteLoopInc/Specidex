@@ -1,0 +1,51 @@
+name: Publish dogs
+
+# Run from the Actions tab after "Teach dogs". Puts the dog fingerprint into the "models" release and drops the
+# second dog entry (Canis familiaris) from the species data. The files of build 48 stay there as build48_*.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Teach dogs run to publish
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: dogs-result, path: result, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}"}
+      - run: |
+          mkdir old && cd old
+          gh release download models -p bioclip-2.5_text_f16.bin -p bioclip-2.5_meta.json -p species.json -p species_list.json
+          gh release view models --json assets --jq '.assets[].name' | grep -q '^build48_' || {
+            mkdir ../keep && for f in *; do cp "$f" "../keep/build48_$f"; done
+            gh release upload models ../keep/*
+          }
+          cd .. && python3 - <<'PY'
+          import json
+          gone = "Canis familiaris"
+          meta = json.load(open("result/pack/bioclip-2.5_meta.json"))
+          before = json.load(open("old/bioclip-2.5_meta.json"))
+          assert meta["ids"] == [i for i in before["ids"] if i != gone]
+          import os
+          assert os.path.getsize("result/pack/bioclip-2.5_text_f16.bin") == len(meta["ids"]) * meta["dim"] * 2
+          s = json.load(open("old/species.json"))
+          s["species"].pop(gone, None)
+          json.dump(s, open("result/pack/species.json", "w"), ensure_ascii=False, separators=(",", ":"))
+          l = json.load(open("old/species_list.json"))
+          l["ids"] = [i for i in l["ids"] if i != gone]
+          l["info"].pop(gone, None)
+          json.dump(l, open("result/pack/species_list.json", "w"), ensure_ascii=False)
+          print(len(meta["ids"]), len(s["species"]), len(l["ids"]))
+          PY
+          ls -la result/pack
+          gh release upload models result/pack/* --clobber

@@ -186,7 +186,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
                 ranked += Candidate(sp, null, probs[row])
             }
             val topScore = ranked.firstOrNull()?.score ?: return emptyList()
-            return ranked.filter { it.score >= topScore * 0.15f }.take(6)
+            return mergeForms(ranked.filter { it.score >= topScore * 0.15f }.take(6))
         }
         fun avgScores(m: Model): FloatArray {
             val acc = FloatArray(m.outSize)
@@ -329,6 +329,18 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
 
         fun isSpecies(sp: Species): Boolean =
             sp.rank in SPECIES_RANKS || (sp.rank == null && !sp.id.startsWith("taxon:") && sp.sci.trim().contains(' '))
+
+        /**
+         * Wild and domestic forms of one species (mallard and farm duck) count together towards certainty,
+         * and the likeliest form is the answer. Dogs, wolves and dingoes stay apart: they look too much alike.
+         */
+        fun mergeForms(ranked: List<Candidate>): List<Candidate> =
+            ranked.groupBy { formsOf(it.species.id) }.values
+                .map { forms -> forms.maxBy { it.score }.copy(score = forms.sumOf { it.score.toDouble() }.toFloat().coerceAtMost(1f)) }
+                .sortedByDescending { it.score }
+
+        private fun formsOf(id: String): String =
+            if (id.startsWith("Canis lupus")) id else id.split(' ').take(2).joinToString(" ")
 
         fun genusOf(sp: Species): String? = when {
             sp.rank == "GENUS" -> sp.sci

@@ -11,6 +11,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
+/** Species that were in the list twice, under two scientific names: the name dropped -> the name kept. */
+private val RENAMED = mapOf("Canis familiaris" to "Canis lupus familiaris")
+
 data class Catch(
     val id: String,
     val speciesId: String,
@@ -207,7 +210,7 @@ class CatchStore(context: Context) {
                 val o = arr.getJSONObject(i)
                 Catch(
                     id = o.getString("id"),
-                    speciesId = o.getString("speciesId"),
+                    speciesId = o.getString("speciesId").let { RENAMED[it] ?: it },
                     variant = o.str("variant"),
                     time = o.getLong("time"),
                     photo = o.getString("photo"),

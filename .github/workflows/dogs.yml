@@ -1,0 +1,89 @@
+name: Teach dogs
+
+# Run from the Actions tab. Learns what dogs look like and tests it (tools/dogs.py), together with counting
+# wild and domestic forms of a species together. The app itself isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      from_run:
+        description: Only redo the learning and tests, with the photos of this earlier run
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pick:
+    if: inputs.from_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy pillow reverse_geocoder
+      - run: mkdir trial && gh release download models -D trial -p species_list.json
+      - run: python tools/dogs.py pick
+      - uses: actions/upload-artifact@v4
+        with: {name: dogs-photos, path: trial/dogs, retention-days: 3}
+      - uses: actions/upload-artifact@v4
+        with: {name: dogs-plan, path: trial/dogs.json, retention-days: 60}
+
+  embed:
+    needs: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy pillow onnxruntime
+      - uses: actions/download-artifact@v4
+        with: {name: dogs-photos, path: trial/dogs}
+      - uses: actions/download-artifact@v4
+        with: {name: dogs-plan, path: trial}
+      - run: gh release download models -D trial -p bioclip-2.5_int8.onnx
+      - run: python tools/dogs.py embed ${{ matrix.shard }} 10
+      - uses: actions/upload-artifact@v4
+        with: {name: "dogs-emb-${{ matrix.shard }}", path: "trial/dogs-*.npz", retention-days: 60}
+
+  report:
+    needs: embed
+    if: "!cancelled() && (needs.embed.result == 'success' || inputs.from_run != '')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy scipy
+      - uses: actions/download-artifact@v4
+        with: {name: dogs-plan, path: trial, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "dogs-emb-*", merge-multiple: true, path: trial, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "trial-*", merge-multiple: true, path: trial/old, run-id: "51878611594", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "teach-*", merge-multiple: true, path: trial/teach, run-id: "51933866483", github-token: "${{ github.token }}"}
+      - run: gh release download models -D trial -p species_list.json -p bioclip-2.5_meta.json -p bioclip-2.5_text_f16.bin
+      - run: python tools/dogs.py report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dogs-result
+          path: |
+            trial/dogs.md
+            trial/pack
+          retention-days: 60

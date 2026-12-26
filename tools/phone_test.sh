@@ -56,10 +56,10 @@ check "spare copy is the same" 'adb shell cat $D/files/catches.backup.json | cmp
 shot home
 
 say "4. Identify a seven-spot ladybird from Unidentified"
-tap Unidentified; sleep 3; adb shell input tap 180 560; sleep 3; tap Rescan
+tap Unidentified; sleep 3; adb shell input tap 60 190; sleep 3; T1=$SECONDS; tap Rescan
 for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -q "sure" && break; done
 echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
-check "recognised" 'echo "$T" | grep -qi "Coccinella septempunctata"'
+echo "waited $((SECONDS - T1)) s"; check "recognised" 'echo "$T" | grep -qi "Coccinella septempunctata"'
 memory; shot result; stop
 
 say "5. A damaged list"
@@ -70,6 +70,7 @@ check "restored from the spare copy" "cmp after.json now.json"
 check "damaged file kept aside" 'sh_ "ls $D/files" | grep -q catches.damaged.json'
 
 say "6. Android's backup, then a fresh install"
+launch; ready; adb shell input keyevent HOME; sleep 3 # Android skips apps that were force-stopped
 adb shell bmgr enable true; T0=$(sh_ bmgr list transports | grep -o "com.android.localtransport[^ ]*" | head -1); adb shell bmgr transport "$T0"
 adb shell settings put secure backup_local_transport_parameters 'is_encrypted=true'
 sh_ bmgr backupnow $P

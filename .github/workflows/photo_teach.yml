@@ -1,0 +1,90 @@
+name: Teach with photos
+
+# Run from the Actions tab. Fingerprints about 10 photos of every species and tests the app with and without
+# them (tools/photo_teach.py). Insects come from an "Insect photo trial" run. The app itself isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      insects_run:
+        description: Insect photo trial run to build on
+        default: "51878611594"
+      from_run:
+        description: Only redo the scores, with the photos and fingerprints of this earlier run
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pick:
+    if: inputs.from_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y -qq pigz && pip install -q numpy reverse_geocoder
+      - uses: actions/download-artifact@v4
+        with: {name: trial-plan, path: trial/old, run-id: "${{ inputs.insects_run }}", github-token: "${{ github.token }}"}
+      - run: gh release download models -D trial -p species_list.json
+      - run: python tools/photo_teach.py pick
+      - uses: actions/upload-artifact@v4
+        with: {name: teach-plan, path: trial/plan.json, retention-days: 60}
+
+  embed:
+    needs: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: # 5 x 10 shares
+        tens: [0, 1, 2, 3, 4]
+        ones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    env:
+      MINUTES: "320"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy pillow onnxruntime
+      - uses: actions/download-artifact@v4
+        with: {name: teach-plan, path: trial}
+      - run: gh release download models -D trial -p bioclip-2.5_int8.onnx
+      - run: python tools/photo_trial.py embed $((10#${{ matrix.tens }}${{ matrix.ones }})) 50
+      - uses: actions/upload-artifact@v4
+        with: {name: "teach-emb-${{ matrix.tens }}${{ matrix.ones }}", path: "trial/emb-*.npz", retention-days: 60}
+
+  report:
+    needs: embed
+    if: "!cancelled() && (needs.embed.result == 'success' || inputs.from_run != '')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      OPENBLAS_NUM_THREADS: "1" # four processes share the work
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy
+      - uses: actions/download-artifact@v4
+        with: {pattern: "trial-*", merge-multiple: true, path: trial/old, run-id: "${{ inputs.insects_run }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "teach-*", merge-multiple: true, path: trial, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: gh release download models -D trial -p species_list.json -p bioclip-2.5_meta.json -p bioclip-2.5_text_f16.bin
+      - run: python tools/photo_teach.py report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taught
+          path: |
+            trial/full.md
+            trial/pack
+          retention-days: 90

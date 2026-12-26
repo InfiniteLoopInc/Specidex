@@ -30,37 +30,44 @@ say "1. The released version"
 adb install -g old.apk; launch; ready; sleep 5; memory
 sh_ "ls -la $D/no_backup"; stop
 
-say "2. A collection: a common bee caught when it was 'Legendary' (400), twice; a snow leopard at 10; an unknown photo"
+say "2. A collection: a common bee caught when it was 'Legendary' (400), twice; a snow leopard at 10; a dog under each of its two old names; an unknown photo"
 python3 - <<PY
 import json
 def c(i, s, t, p): return dict(id=i, speciesId=s, variant=None, time=t, photo="$D/files/catches/%s.jpg" % i, thumb="$D/files/catches/%s_t.jpg" % i, points=p, confidence=0.9, cover=False)
-json.dump([c("a", "Apis mellifera", 1790000000000, 400), c("b", "Apis mellifera", 1790000100000, 0), c("d", "Panthera uncia", 1790000200000, 10)], open("catches.json", "w"))
+json.dump([c("a", "Apis mellifera", 1790000000000, 400), c("b", "Apis mellifera", 1790000100000, 0), c("d", "Panthera uncia", 1790000200000, 10), c("e", "Canis familiaris", 1790000250000, 10), c("f", "Canis lupus familiaris", 1790000260000, 10)], open("catches.json", "w"))
 json.dump([dict(id="p", time=1790000300000, photo="$D/files/catches/u.jpg", thumb="$D/files/catches/u.jpg")], open("un.json", "w"))
 PY
-for f in a a_t b b_t d d_t u; do put photo.jpg files/catches/$f.jpg; done
+for f in a a_t b b_t d d_t e e_t f f_t u; do put photo.jpg files/catches/$f.jpg; done
 put catches.json files/catches.json; put un.json files/unidentified.json
 
 say "3. Update to the new version"
 adb install -r -g new.apk; launch; ready; sleep 5; memory
 adb logcat -d | grep "Specidex"
 sh_ "ls -la $D/no_backup $D/files; du -sh $D"
-check "old copies deleted" '! sh_ "ls $D/no_backup" | grep -q onnx'
+sh_ "ls $D/no_backup"; check "no copies of the models" '! sh_ "ls $D/no_backup" | grep -q onnx'
 adb shell cat $D/files/catches.json > now.json; cat now.json; echo
 points() { python3 -c "
 import json; c=json.load(open('now.json')); s=json.load(open('app/src/main/assets/species.json'))['species']; P=[10,25,60,150,400]
-want={k: P[s[k]['rarity']] for k in ('Apis mellifera','Panthera uncia')}
+want={k: P[s[k]['rarity']] for k in ('Apis mellifera','Panthera uncia','Canis lupus familiaris')}
 print('species rarities give', want, 'the list says', [(x['speciesId'], x['points']) for x in c])
-assert len(c)==3 and [x['points'] for x in c]==[want['Apis mellifera'],0,want['Panthera uncia']]"; }
+assert [x['points'] for x in c]==[want['Apis mellifera'],0,want['Panthera uncia'],want['Canis lupus familiaris'],0] and [x['speciesId'] for x in c[3:]]==['Canis lupus familiaris']*2"; }
 check "points follow the current rarity" points
 check "spare copy is the same" 'adb shell cat $D/files/catches.backup.json | cmp - now.json'
 shot home
 
-say "4. Identify a seven-spot ladybird from Unidentified"
-tap Unidentified; sleep 3; adb shell input tap 60 190; sleep 3; T1=$SECONDS; tap Rescan
-for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -q "sure" && break; done
-echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
-echo "waited $((SECONDS - T1)) s"; check "recognised" 'echo "$T" | grep -qi "Coccinella septempunctata"'
-memory; shot result; stop
+say "4. Identify from Unidentified: a ladybird, a dog and a farm duck"
+identify() { # $1 photo, $2 the scientific name to expect
+  stop; put $1 files/catches/u.jpg; put un.json files/unidentified.json; launch; ready; sleep 2
+  local T T1; tap Unidentified; sleep 3; adb shell input tap 60 190; sleep 3; T1=$SECONDS; tap Rescan
+  for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -qi "sure\|not sure\|can't" && break; done
+  echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo; echo "waited $((SECONDS - T1)) s"
+  echo "$T" | grep -qi "$2"
+}
+check "ladybird" 'identify photo.jpg "Coccinella septempunctata"'
+memory; shot ladybird
+check "dog" 'identify dog.jpg "Canis lupus familiaris"'; shot dog
+check "farm duck" 'identify duck.jpg "Anas platyrhynchos"'; shot duck
+stop
 
 say "5. A damaged list"
 printf '[{"id":"a","speciesId":"Apis mel' > broken.json; put broken.json files/catches.json

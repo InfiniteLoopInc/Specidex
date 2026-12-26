@@ -225,6 +225,23 @@ def load(folder, plan, skip=frozenset()):
 G = {}  # shared with the worker processes
 
 
+def kin(i):
+    """Wild and domestic forms of one species, e.g. mallard and farm duck, wolf and dog."""
+    return "Canis lupus" if i.startswith("Canis familiaris") else " ".join(i.split()[:2])
+
+
+def merged(best):
+    """Forms of one species count together towards certainty; the likeliest form is the answer."""
+    out, seen = [], {}
+    for i, s in best:
+        if kin(i) in seen:
+            out[seen[kin(i)]][1] += s
+        else:
+            seen[kin(i)] = len(out)
+            out.append([i, s])
+    return sorted(map(tuple, out), key=lambda x: -x[1])
+
+
 def ask(job):
     """What the app would say about some test photos, for every setting: [config][photo][no country, country] -> (result, best guess right)."""
     lo, hi = job
@@ -248,6 +265,8 @@ def ask(job):
                 top = np.argpartition(-v, 30)[:30]
                 best = [(names[i], float(v[i])) for i in top[np.argsort(-v[top])] if real[i]]
                 best = [(i, s) for i, s in best if s >= best[0][1] * c.CUTOFF][:6] if best else []
+                if G.get("merge"):
+                    best = merged(best)
                 for conf in confs:
                     what, ans = c.decide(best, info, conf, G["lead"])
                     if what == "exact":
@@ -256,7 +275,7 @@ def ask(job):
                         res = "group" if ans in t["above"] or ans == t["species"].split()[0] else "wrong"
                     else:
                         res = "unsure"
-                    pair[conf].append((res, bool(best) and best[0][0] in t["answers"]))
+                    pair[conf].append((res, bool(best) and best[0][0] in t["answers"], what, ans, best[0][0] if best else None))
             for conf in confs:
                 answers[conf].append(pair[conf])
         out += [answers[conf] for conf in confs]
@@ -440,6 +459,22 @@ def report():
     L += ["", "### Every setting, on the half that chose them: exact, wrong (everyday); exact, wrong (one each)", "",
           f"- today: {table[0][3][0]:.1f}, {table[0][3][3]:.1f}; {table[0][4][0]:.1f}, {table[0][4][3]:.1f}"]
     L += [f"- {flat[k]}: {e[0]:.1f}, {e[3]:.1f}; {o[0]:.1f}, {o[3]:.1f}{' within' if ok else ''}" for ok, _, k, e, o in table[1:]]
+    G.update(merge=True, text=text, scale=scale, ways=full)
+    joined = run([(None, 0, 1.0, [conf0]), (way, weight, soft, [conf])])
+    L += ["", "### With wild and domestic forms of one species counted together: exact, wrong", "", "| | Today | Today, together | Taught | Taught, together |", "|---|---|---|---|---|"]
+    four = (today, joined[0], taught, joined[1])
+    cell = lambda x: f"{x[0]:.1f}%, {x[3]:.1f}%"  # noqa: E731
+    for s in ("everyday", "each"):
+        L.append(f"| **{s}, everything** | " + " | ".join(cell(overall_rate(a, s, False)) for a in four) + " |")
+        L += [f"| {s}, {g} | " + " | ".join(cell(rate(a, sets[s, g, False])) for a in four) + " |" for g in groups]
+    L += ["", "### What pets are called (all test photos, no country)", ""]
+    for p in ["pets", *PETS]:
+        ks = [k for k, t in enumerate(tests) if t["set"] == "pets" and (p == "pets" or p in t["answers"])]
+        if ks:
+            L.append(f"- **{p}** ({len(ks)}): exact, wrong: " + " | ".join(cell(rate(a, ks)) for a in four))
+            if p != "pets":
+                for name, a in (("today", today), ("taught", taught)):
+                    L.append(f"  - {name}: best guess {Counter(a[k][0][4] for k in ks).most_common(4)}; says {Counter((a[k][0][2], a[k][0][3]) for k in ks).most_common(4)}")
     md = "\n".join(L) + "\n"
     (T / "full.md").write_text(md)
     print(md)

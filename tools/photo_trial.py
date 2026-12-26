@@ -294,16 +294,19 @@ def report():
     centred = average - overall
     cos = (flat - overall) @ (centred / np.maximum(np.linalg.norm(centred, axis=1, keepdims=True), 1e-6)).T
     ways = {"average photo": cos * 20}
+    typical = {"average photo": np.zeros((len(flat), 1), np.float32)}  # how well a photo fits "some insect": the bar for "not a living thing"
     for ridge in (0.3, 1.0):
         inv = np.linalg.inv(cov + ridge * np.trace(cov) / dim * np.eye(dim, dtype=np.float32)).astype(np.float32)
         w = average @ inv
         ways[f"weighted average ({ridge})"] = flat @ w.T - 0.5 * (w * average).sum(axis=1)
+        typical[f"weighted average ({ridge})"] = (flat @ (inv @ overall) - 0.5 * overall @ inv @ overall)[:, None]
     near = np.full((len(flat), n), -1.0, np.float32)
     for k in range(0, len(label), 20000):
         sim = flat @ photo[k:k + 20000].T
         np.maximum.at(near.T, label[k:k + 20000], sim.T)
     near = np.where(count[None] > 0, near, (flat @ average.T) * 0.95)
     ways["closest single photo (100+ MB extra)"] = near * 40
+    typical["closest single photo (100+ MB extra)"] = (flat @ overall)[:, None] * 40
 
     masks = {}
 
@@ -361,14 +364,16 @@ def report():
     picked, trials = {}, []
     for way, S in ways.items():
         found = []
-        for weight in (0.25, 0.5, 1.0, 2.0):
-            mixed = np.concatenate([S_text + weight * S, S_none + weight * S.max(axis=1).mean()], axis=1)
-            for soft in (0.35, 0.5, 0.7, 1.0):
+        bar = typical[way] + (S.max(axis=1, keepdims=True) - typical[way]).mean()
+        for weight in ((0.03, 0.06, 0.12, 0.25, 0.5) if way.startswith("weighted") else (0.5, 1.0, 1.5, 2.0, 3.0, 5.0)):
+            mixed = np.concatenate([S_text + weight * S, S_none + weight * bar], axis=1)
+            for soft in (0.2, 0.35, 0.5, 0.7, 1.0):
                 a = answers(mixed, names, soft)
                 r = rate(a, sets["everyday", True])
                 e = rate(a, sets["each", True])
                 trials.append(line(f"{way}, weight {weight}, softness {soft}", r))
-                found.append((r["wrong"] <= limit + 0.5, (r["right"] + e["right"]) / 2 if r["wrong"] <= limit + 0.5 else -r["wrong"], weight, soft, a))
+                ok = r["wrong"] <= limit  # never more wrong answers than today
+                found.append((ok, (r["right"] + e["right"]) / 2 if ok else -r["wrong"], weight, soft, a))
                 say(trials[-1])
         picked[way] = max(found, key=lambda x: x[:2])
     for s, title in (("everyday", "Everyday insect photos"), ("each", "One photo each of random insects, mostly uncommon")):

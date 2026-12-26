@@ -1,0 +1,78 @@
+name: Insect photo trial
+
+# Run from the Actions tab. Tests whether teaching the app with real photos helps, on insects only
+# (tools/photo_trial.py). The app itself isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      from_run:
+        description: Only redo the scores, with the photos and fingerprints of this earlier run
+        default: ""
+      teach:
+        description: Teaching photos per species
+        default: "10"
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pick:
+    if: inputs.from_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y -qq pigz && pip install -q numpy reverse_geocoder
+      - run: mkdir trial && gh release download models -D trial -p species_list.json
+      - env:
+          TEACH: ${{ inputs.teach }}
+        run: python tools/photo_trial.py pick
+      - uses: actions/upload-artifact@v4
+        with: {name: trial-plan, path: trial/plan.json, retention-days: 30}
+
+  embed:
+    needs: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy pillow onnxruntime
+      - uses: actions/download-artifact@v4
+        with: {name: trial-plan, path: trial}
+      - run: gh release download models -D trial -p bioclip-2.5_int8.onnx
+      - run: python tools/photo_trial.py embed ${{ matrix.shard }} 18
+      - uses: actions/upload-artifact@v4
+        with: {name: "trial-emb-${{ matrix.shard }}", path: "trial/emb-*.npz", retention-days: 30}
+
+  report:
+    needs: embed
+    if: "!cancelled() && (needs.embed.result == 'success' || inputs.from_run != '')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy
+      - uses: actions/download-artifact@v4
+        with: {pattern: "trial-*", merge-multiple: true, path: trial, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: gh release download models -D trial -p species_list.json -p bioclip-2.5_meta.json -p bioclip-2.5_text_f16.bin
+      - run: python tools/photo_trial.py report
+      - uses: actions/upload-artifact@v4
+        with: {name: trial-report, path: trial/trial.md, retention-days: 90}

@@ -19,6 +19,7 @@ import time
 import urllib.parse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,10 @@ RELATIVES = {("Canis lupus",): "Canis lupus", ("Canis familiaris dingo", "Canis 
 TAME = ["Felis catus", *(p for p in full.PETS if p not in ("Canis familiaris", "Felis catus", "Carassius auratus"))]
 SAME_NAME = {"Sus scrofa domesticus": ("Sus scrofa domesticus", "Sus domesticus")}
 RELATIVES |= {SAME_NAME.get(n, (n,)): n for n in TAME}
+# Domestic forms that look different from their wild one, which the app would otherwise name
+FORMS = {"Gallus gallus domesticus": "Gallus gallus", "Anas platyrhynchos domesticus": "Anas platyrhynchos", "Sus scrofa domesticus": "Sus scrofa"}
+RELATIVES |= {(w,): w for w in FORMS.values()}
+WHERE = {"Gallus gallus": 97395}  # wild junglefowl live in Asia; elsewhere they're nearly all chickens
 TEST_FROM = pt.TEST_FROM
 SEED = 41
 
@@ -61,6 +66,7 @@ def pick():
     out.mkdir(parents=True, exist_ok=True)
     listed = json.loads((T / "species_list.json").read_text())["info"]
 
+    @lru_cache(None)
     def taxon(names):
         for n in names:
             for r in ask("taxa", q=n, per_page=30)["results"]:
@@ -70,7 +76,7 @@ def pick():
 
     months = [f"{y}-{m:02d}" for y in range(2017, 2027) for m in range(1, 13) if f"{y}-{m:02d}" < TEST_FROM[:7]]
 
-    def photos(tid, n, test, avoid, tame, without=None):
+    def photos(tid, n, test, avoid, tame, without=None, place=None):
         """One photo each from n different people."""
         spans = [(TEST_FROM, "2030-01-01")] * 1 if test else [(f"{m}-01", f"{m}-28") for m in rnd.sample(months, min(len(months), max(8, n // 25)))]
         found, people = [], set(avoid)
@@ -78,6 +84,8 @@ def pick():
             for page in range(1, 4 if test else 2):
                 q = dict(taxon_id=tid, photos="true", photo_license="cc0,cc-by,cc-by-nc,cc-by-sa,cc-by-nc-sa,cc-by-nd,cc-by-nc-nd", d1=a, d2=b, per_page=200, page=page)
                 q |= {"captive": "true"} if tame else {"quality_grade": "research"}
+                if place:
+                    q["place_id"] = place
                 if without:
                     q["without_taxon_id"] = without
                 rs = ask("observations", **q)["results"]
@@ -104,8 +112,11 @@ def pick():
         if not tid:
             pt.say(f"  {names} not found")
             continue
-        test = photos(tid, 200 if app == DOG else 50, True, (), tame, dingo if app == DOG else None)
-        teach = photos(tid, 1000 if app == DOG else 150, False, {p["who"] for p in test}, tame, dingo if app == DOG else None)
+        form = app in FORMS or app in FORMS.values()
+        tame_taxon = {w: taxon(SAME_NAME.get(d, (d,))) for d, w in FORMS.items()}.get(app)
+        skip, place = dingo if app == DOG else tame_taxon, WHERE.get(app)
+        test = photos(tid, 200 if app == DOG else 100 if form else 50, True, (), tame, skip, place)
+        teach = photos(tid, 1000 if app == DOG else 400 if form else 150, False, {p["who"] for p in test}, tame, skip, place)
         jobs += [{"answer": app, "use": u, "from": "iNaturalist", "kind": app, **p} for u, ps in (("test", test), ("teach", teach)) for p in ps]
         pt.say(f"  {app}: {len(teach)} teaching, {len(test)} test")
 
@@ -218,36 +229,40 @@ def report():
     pt.say(f"{len(background):,} other photos ({animal.sum():,} of mammals)")
     del p1, p2
 
+    for t in t2:  # the closest name only: a farm duck isn't a mallard
+        if t["set"] == "pets" and len(t["answers"]) > 1 and SECOND not in t["answers"]:
+            t["answers"] = [max(t["answers"], key=len)]
     use = lambda f: np.array([k for k, j in enumerate(jobs) if f(j)])  # noqa: E731
     pos = use(lambda j: j["use"] == "teach" and j["answer"] == DOG)
     near = use(lambda j: j["use"] == "teach" and j["answer"] != DOG)
     rnd.shuffle(pos)
     rnd.shuffle(near)
     flat = lambda k: emb[k].reshape(-1, dim)  # noqa: E731
-    others = np.ones(len(ids), bool)
-    others[[row, second]] = False
+    state = {"text": text, "row": row}
 
-    def rest(x):  # how strongly everything that isn't a dog answers
+    def rest(x):  # how strongly everything else answers
         out = []
         for k in range(0, len(x), 1000):
-            lg = scale * (x[k:k + 1000] @ text[others].T)
+            lg = scale * (x[k:k + 1000] @ state["text"].T)
+            lg[:, [state["row"], second]] = -1e4
             m = lg.max(axis=1)
             out.append(m + np.log(np.exp(lg - m[:, None]).sum(axis=1)))
         return np.concatenate(out)
 
-    def learn(p, q, keep, lift):
-        x = np.concatenate([flat(p), flat(q), background])
-        y = np.r_[np.ones(3 * len(p)), np.zeros(3 * len(q) + len(background))]
-        weight = np.r_[np.full(3 * len(p), lift / (3 * len(p))), np.full(3 * len(q), 0.5 / (3 * len(q))), np.full(len(background), 0.5 / len(background))]
+    def learn(p, q, keep, lift, wild=(), much=0.0):
+        start = text[state["row"]]
+        x = np.concatenate([flat(p), flat(q), background, *([flat(wild)] if len(wild) else [])])
+        y = np.r_[np.ones(3 * len(p)), np.zeros(3 * len(q) + len(background) + 3 * len(wild))]
+        weight = np.r_[np.full(3 * len(p), lift / (3 * len(p))), np.full(3 * len(q), 0.5 / (3 * len(q))), np.full(len(background), 0.5 / len(background)), np.full(3 * len(wild), much / max(1, 3 * len(wild)))]
         base = rest(x)
 
         def loss(v):
             z = scale * (x @ v.astype(np.float32)) - base
             s = np.where(y > 0, -z, z)
             grad = weight * np.where(y > 0, -1, 1) / (1 + np.exp(-np.clip(s, -50, 50)))
-            d = v - text[row]
+            d = v - start
             return float((weight * np.logaddexp(0, s)).sum() + keep * d @ d), (scale * (grad.astype(np.float32) @ x) + 2 * keep * d).astype(np.float64)
-        return minimize(loss, text[row].astype(np.float64), jac=True, method="L-BFGS-B", options={"maxiter": 300}).x.astype(np.float32)
+        return minimize(loss, start.astype(np.float64), jac=True, method="L-BFGS-B", options={"maxiter": 300}).x.astype(np.float32)
 
     # Settings are chosen on teaching photos held back from learning.
     cut_p, cut_n = len(pos) // 4, len(near) // 4
@@ -268,6 +283,25 @@ def report():
 
     taught = text.copy()
     taught[row] = v
+    for tame_form, wild_form in FORMS.items():
+        state = {"text": taught.copy(), "row": ids.index(tame_form)}
+        p = use(lambda j: j["use"] == "teach" and j["answer"] == tame_form)
+        w = use(lambda j: j["use"] == "teach" and j["answer"] == wild_form)
+        q = use(lambda j: j["use"] == "teach" and j["answer"] not in (tame_form, wild_form))
+        for a in (p, w, q):
+            rnd.shuffle(a)
+        cp, cw, cq = len(p) // 4, len(w) // 4, len(q) // 4
+        score = lambda v, k: held(v, k).reshape(-1, 3).mean(axis=1) >= 0.5  # noqa: E731
+        best = None
+        for lift in (0.2, 0.5, 1.0):
+            for much in (0.2, 0.6):
+                x = learn(p[cp:], q[cq:], 0.003, lift, w[cw:], much)
+                a, b, o = (np.mean(score(x, k)) for k in (p[:cp], w[:cw], q[:cq]))
+                pt.say(f"  {tame_form}, lift {lift}, against wild {much}: {100 * a:.0f}% found, {100 * b:.0f}% of wild ones and {100 * o:.1f}% of others called it")
+                if best is None or a - b - 5 * o > best[0]:
+                    best = (a - b - 5 * o, lift, much)
+        taught[state["row"]] = learn(p, q, 0.003, best[1], w, best[2]).astype("<f2")
+        pt.say(f"  chose {best[1:]}, from {len(p)} tame and {len(w)} wild")
     stay = np.arange(len(ids)) != second
     dogs = [k for k, j in enumerate(jobs) if j["use"] == "test"]
     tests = t1 + t2 + [{"set": "dogs", "group": f"{jobs[k]['from']}: {jobs[k]['answer']}", "kind": jobs[k]["kind"], "answers": ([jobs[k]["answer"]] if jobs[k]["answer"] else []) + ([SECOND] if jobs[k]["answer"] == DOG else []),
@@ -276,15 +310,12 @@ def report():
     img = np.concatenate([e1, e2, emb[dogs]])
     meta_conf = meta["min_confidence"]
 
-    def kin_with_wolf(i):
-        return " ".join(i.split()[:2])
-
     def kin(i):  # dogs and wolves stay apart: they look too much alike to be added up
         return i if i.startswith("Canis lupus") else " ".join(i.split()[:2])
 
     results = {}
     for name, matrix, rows, how in (("Today", text, np.ones(len(ids), bool), None), ("Forms together", text, np.ones(len(ids), bool), kin),
-                                    ("Dogs taught", taught, stay, None), ("Both", taught, stay, kin), ("Both, wolf with dog", taught, stay, kin_with_wolf)):
+                                    ("Taught", taught, stay, None), ("Both", taught, stay, kin)):
         names = [i for i, s in zip(ids, rows) if s]
         full.G.clear()
         full.G.update(img=img, tests=tests, names=names, info=info, real=np.array([not i.startswith("_none:") for i in names]), scale=scale, text=matrix[rows],

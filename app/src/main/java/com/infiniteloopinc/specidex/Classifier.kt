@@ -56,6 +56,8 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         val outSize: Int,
     )
 
+    init { ModelFile.deleteOldCopies(context) }
+
     private val models = LinkedHashMap<String, Model>()
     val loadedModels: Set<String> get() = models.keys
 

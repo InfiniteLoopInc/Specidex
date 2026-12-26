@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 data class Catch(
@@ -30,6 +31,8 @@ data class PendingPhoto(val id: String, val time: Long, val photo: String, val t
 class CatchStore(context: Context) {
     private val dir = File(context.filesDir, "catches").apply { mkdirs() }
     private val index = File(context.filesDir, "catches.json")
+    /** A second copy of the list, used if the first is ever missing or damaged. */
+    private val spare = File(context.filesDir, "catches.backup.json")
 
     private val pendingIndex = File(context.filesDir, "unidentified.json")
 
@@ -41,6 +44,26 @@ class CatchStore(context: Context) {
 
     val totalPoints: Int get() = catches.sumOf { it.points }
     val speciesCaught: Set<String> get() = catches.mapTo(HashSet()) { it.speciesId }
+
+    /**
+     * Gives every species the points of the rarity its card shows now, as an update can change rarities.
+     * One photo of each species carries the points; the others have none.
+     */
+    fun updatePoints(db: SpeciesDb) {
+        val carriers = HashMap<String, Pair<String, Int>>() // species -> the photo that carries its points, and how many
+        for ((speciesId, group) in catches.groupBy { it.speciesId }) {
+            val species = db[speciesId] ?: continue // not in this version's data: leave as it is
+            val carrier = group.firstOrNull { it.points > 0 } ?: group.minBy { it.time }
+            carriers[speciesId] = carrier.id to species.rarity.points
+        }
+        val updated = catches.map { c ->
+            val (id, points) = carriers[c.speciesId] ?: return@map c
+            c.copy(points = if (c.id == id) points else 0)
+        }
+        if (updated == catches) return
+        catches = updated
+        persist()
+    }
 
     /** The card photo of each species (the chosen one, else the newest), most recently caught species first. */
     fun bestPerSpecies(): List<Catch> =
@@ -155,10 +178,31 @@ class CatchStore(context: Context) {
         tmp.renameTo(pendingIndex)
     }
 
+    /** Reads the list, or its spare copy when the list is missing or damaged. */
     private fun load(): List<Catch> {
-        if (!index.exists()) return emptyList()
+        read(index)?.let { list ->
+            if (!spare.exists()) runCatching { write(spare, index.readText()) }
+            return list
+        }
+        // Set a damaged list aside instead of letting the next catch overwrite it.
+        if (index.exists()) {
+            android.util.Log.w("Specidex", "The catch list is damaged, using the spare copy")
+            index.renameTo(File(index.parentFile, "catches.damaged.json"))
+        }
+        val list = read(spare)
+        if (list == null) {
+            if (spare.exists()) spare.renameTo(File(index.parentFile, "catches.backup.damaged.json"))
+            return emptyList()
+        }
+        runCatching { write(index, spare.readText()) }
+        return list
+    }
+
+    /** The catches in [file], or null if it's missing or can't be read. */
+    private fun read(file: File): List<Catch>? {
+        if (!file.exists()) return null
         return try {
-            val arr = JSONArray(index.readText())
+            val arr = JSONArray(file.readText())
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 Catch(
@@ -174,10 +218,11 @@ class CatchStore(context: Context) {
                 )
             }
         } catch (e: Exception) {
-            emptyList()
+            null
         }
     }
 
+    @Synchronized
     private fun persist() {
         val arr = JSONArray()
         for (c in catches) {
@@ -193,8 +238,18 @@ class CatchStore(context: Context) {
                 put("cover", c.cover)
             })
         }
-        val tmp = File(index.parentFile, "catches.json.tmp")
-        tmp.writeText(arr.toString())
-        tmp.renameTo(index)
+        val text = arr.toString()
+        write(index, text)
+        write(spare, text)
+    }
+
+    /** Replaces [file] in one step, once the new text is safely stored, so it's never left half-written. */
+    private fun write(file: File, text: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray())
+            out.fd.sync()
+        }
+        tmp.renameTo(file)
     }
 }

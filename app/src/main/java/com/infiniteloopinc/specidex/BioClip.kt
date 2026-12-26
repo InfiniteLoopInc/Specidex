@@ -6,7 +6,6 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import org.json.JSONObject
-import java.io.File
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
@@ -120,21 +119,12 @@ class BioClip private constructor(
             }.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             require(text.remaining() == ids.size * dim) { "BioCLIP text size mismatch" }
 
-            // ONNX Runtime wants a file path for large models; copy it out of the APK once.
-            val model = File(context.noBackupFilesDir, "bioclip_visual_int8.onnx")
-            val expected = assets.openFd("$DIR/visual_int8.onnx").use { it.length }
-            if (!model.exists() || model.length() != expected) {
-                model.delete() // an older model: make room first
-                val tmp = File(model.parentFile, model.name + ".tmp")
-                assets.open("$DIR/visual_int8.onnx").use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
-                tmp.renameTo(model)
-            }
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(4)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
-            val session = env.createSession(model.absolutePath, opts)
+            val session = ModelFile.open(context, env, "$DIR/visual_int8.onnx", opts)
             return BioClip(
                 env, session, ids, text, dim,
                 meta.getDouble("logit_scale").toFloat(), floats("mean"), floats("std"), meta.getInt("size"),

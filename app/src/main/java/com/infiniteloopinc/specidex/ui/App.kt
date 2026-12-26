@@ -143,10 +143,9 @@ fun SpecidexApp() {
     val store = remember { CatchStore(context) }
     val tracking = remember { Tracking(context) }
     val engine by produceState<Engine?>(null) {
-        value = withContext(Dispatchers.Default) {
-            val db = SpeciesDb.load(context)
-            Engine(db, Classifier(context, db))
-        }
+        val db = withContext(Dispatchers.Default) { SpeciesDb.load(context) }
+        store.updatePoints(db) // before anything can be caught
+        value = withContext(Dispatchers.Default) { Engine(db, Classifier(context, db)) }
     }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }

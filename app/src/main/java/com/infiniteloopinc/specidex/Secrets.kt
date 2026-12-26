@@ -6,7 +6,6 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import org.json.JSONObject
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -179,15 +178,8 @@ class SecretDetector private constructor(
             val text = FloatArray(halves.remaining()) { BioClip.halfToFloat(halves.get(it)) }
             require(text.size == keys.size * dim) { "secrets text size mismatch" }
 
-            val model = File(context.noBackupFilesDir, "secrets_visual_int8.onnx")
-            val expected = assets.openFd("$DIR/visual_int8.onnx").use { it.length }
-            if (!model.exists() || model.length() != expected) {
-                val tmp = File(model.parentFile, model.name + ".tmp")
-                assets.open("$DIR/visual_int8.onnx").use { i -> tmp.outputStream().use { i.copyTo(it, 1 shl 20) } }
-                tmp.renameTo(model)
-            }
             val env = OrtEnvironment.getEnvironment()
-            val session = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) })
+            val session = ModelFile.open(context, env, "$DIR/visual_int8.onnx", OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) })
             return SecretDetector(
                 env, session, keys, meta.getInt("secret_count"), text, dim,
                 meta.getDouble("logit_scale").toFloat(), floats("mean"), floats("std"), meta.getInt("size"),

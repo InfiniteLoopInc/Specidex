@@ -92,32 +92,42 @@ def counts():
     months = sorted(re.findall(r"<Prefix>occurrence/(\d{4}-\d\d-\d\d)/</Prefix>", listing))
     path = f"s3://gbif-open-data-us-east-1/occurrence/{months[-1]}/occurrence.parquet/*"
     say(f"GBIF's copy of {months[-1]}")
-    columns = {c[0].lower(): c[1] for c in db.execute(f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()}
-    say({c: columns.get(c) for c in ("specieskey", "countrycode", "basisofrecord", "occurrencestatus")})
-    say(columns)
-    first = db.execute(f"SELECT file FROM glob('{path}') ORDER BY 1 LIMIT 1").fetchone()[0]
-    say(db.execute(f"SELECT basisofrecord, occurrencestatus, count(*), min(specieskey), max(countrycode) FROM read_parquet('{first}') GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 12").fetchall())
-    say(db.execute(f"SELECT * FROM read_parquet('{first}') LIMIT 1").fetchall())
-    say(db.execute(f"SELECT DISTINCT species, specieskey, taxonkey FROM read_parquet('{path}') WHERE species IN ('Passer domesticus', 'Chloris chloris') LIMIT 6").fetchall())
-    start = time.time()
-    rows = db.execute(f"""SELECT specieskey, countrycode, count(*) FROM read_parquet('{path}')
-                          WHERE basisofrecord = 'HUMAN_OBSERVATION' AND occurrencestatus = 'PRESENT' AND specieskey IS NOT NULL GROUP BY 1, 2""").fetchall()
-    say(f"{len(rows):,} species and country pairs in {(time.time() - start) / 60:.0f} min")
     status = json.loads((W / "status/part-0.json").read_text())["status"]
-    total, seen = Counter(), {}
-    for key, place, n in rows:
-        key = str(key)
-        total[key] += n
-        if place and len(place) == 2 and place != "ZZ" and n >= b.MIN_COUNTRY_RECORDS:
-            seen.setdefault(key, []).append(place)
-    say(f"{len(total):,} species, {sum(total.values()):,} sightings; house sparrow {total.get('5231190', 0):,}; {Counter(status.values())}")
-    assert len(total) > 200000 and len(status) > 20000, "too few species counted"
-    (W / "counts.json").write_text(json.dumps({key: [c, status.get(key, "NE"), sorted(seen.get(key, []))] for key, c in total.items()}))
+    wanted = [x[0] for x in json.loads((W / "found.json").read_text())] + json.loads((W / "species_list.json").read_text())["ids"]
+    seen = f"FROM read_parquet('{path}') WHERE basisofrecord = 'HUMAN_OBSERVATION' AND occurrencestatus = 'DETECTED' AND species IS NOT NULL"
+    start = time.time()
+    rows = db.execute(f"SELECT species, kingdom, countrycode, count(*) {seen} GROUP BY 1, 2, 3").fetchall()
+    say(f"{len(rows):,} species and country pairs in {(time.time() - start) / 60:.0f} min")
+    per = {}
+    for name, kingdom, place, n in rows:
+        per.setdefault(name, {}).setdefault(kingdom, Counter())[place] += n
+    counts_ = {name: max(ks.values(), key=lambda c: sum(c.values())) for name, ks in per.items()}  # a few names are used twice
+    # GBIF files some species under another name now: go by the name that observers used most for it.
+    db.execute("CREATE TABLE wanted (name VARCHAR)")
+    lost = [i for i in wanted if i not in counts_]
+    db.executemany("INSERT INTO wanted VALUES (?)", [(i,) for i in lost])
+    alias, races = {}, {}
+    for said, name, n in db.execute(f"""SELECT w.name, species, count(*) FROM (SELECT species, regexp_extract(verbatimscientificname, '^\\S+ \\S+') AS said {seen}) o
+                                        JOIN wanted w ON w.name = o.said GROUP BY 1, 2 ORDER BY 3""").fetchall():
+        alias[said] = name
+    for race, place, n in db.execute(f"""SELECT w.name, countrycode, count(*) FROM (SELECT species || ' ' || infraspecificepithet AS race, countrycode {seen} AND infraspecificepithet IS NOT NULL) o
+                                         JOIN wanted w ON w.name = o.race GROUP BY 1, 2""").fetchall():
+        races.setdefault(race, Counter())[place] += n
+    out = {}
+    for i in wanted:
+        c = races.get(i) or counts_.get(i) or counts_.get(alias.get(i))
+        if c:
+            out[i] = [sum(c.values()), sorted(p for p, n in c.items() if p and len(p) == 2 and p != "ZZ" and n >= b.MIN_COUNTRY_RECORDS)]
+    say(f"{len(counts_):,} species in GBIF's copy; {len(out):,} of our {len(wanted):,} counted, {len(alias):,} of them by another name; house sparrow {out.get('Passer domesticus', [0])[0]:,}, "
+        f"greenfinch {out.get('Chloris chloris', [0])[0]:,}; {Counter(status.values())}")
+    say(f"not found, for example: {[i for i in wanted if i not in out][:30]}")
+    assert len(out) > 0.9 * len(wanted) and len(status) > 20000, "too few species counted"
+    (W / "counts.json").write_text(json.dumps({"names": out, "status": status}, ensure_ascii=False))
 
 
-def sightings(key):
-    occ, status, places = COUNTED.get(str(key), (0, "NE", []))
-    return {"occ": occ, "iucn": status, "countries": places}
+def sightings(name, key):
+    occ, places = COUNTED["names"].get(name, (0, []))
+    return {"occ": occ, "iucn": COUNTED["status"].get(str(key), "NE"), "countries": places}
 
 
 COUNTED = {}
@@ -163,7 +173,7 @@ def look(shard, shards):
         name, seen, common, group, kingdom = row
         m = b.gbif_match(name, kingdom) or {}
         if m.get("key"):
-            asked[m["key"]] = sightings(m["key"])
+            asked[m["key"]] = sightings(name, m["key"])
         info = {k: m.get(k) for k in ("kingdom", "phylum", "class", "order", "family")}
         info |= {"common": common, "group": group or ext.OTHER_GROUPS.get(m.get("class"), "other"), "key": m.get("key"), "seen": seen,
                  "countries": asked[m["key"]]["countries"] if m.get("key") else None}
@@ -179,7 +189,7 @@ def look(shard, shards):
             out.append(r)
             if k % 500 == 0:
                 say(f"  {k:,}/{len(rows):,}; busy: {dict(busy)}")
-        mended = dict(zip(gaps, ex.map(lambda i: sightings(info[i]["key"]), gaps)))
+        mended = dict(zip(gaps, ex.map(lambda i: sightings(i, info[i]["key"]), gaps)))
     for i, (t, x, d) in wikipedia(bare).items():
         if b.wiki_is_about(i, {"title": t, "extract": x, "description": d}):
             mended.setdefault(i, {}).update(text=x, title=t)

@@ -292,7 +292,7 @@ def pack():
                 cut = m["text"][:700]
                 e["summary"] = m["text"] if len(m["text"]) <= 700 else cut[: cut.rfind(". ") + 1] or cut + "…"
                 if e["common"].lower() == i.lower() and m["title"].lower() != i.lower():
-                    e["common"] = re.sub(r"\\s*\\(.*\\)$", "", m["title"]).strip()
+                    e["common"] = re.sub(r"\s*\(.*\)$", "", m["title"]).strip()
                 fixed["text"] += 1
     say(f"gaps filled in today's list: {dict(fixed)}")
     for name, _, card in new:

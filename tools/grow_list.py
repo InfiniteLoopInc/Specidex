@@ -35,7 +35,7 @@ STYLE = "taxonomic"  # as model_pack.TUNED["v2.5"]
 # With 100,000 species, most new ones are seldom seen: the Common, Uncommon and Rare cards of today keep their rating.
 # New species start this far behind (in logits), so seldom-seen lookalikes don't take over: measured by "tune"
 HANDICAP = 1.4
-CUTS = (0.05, 0.30, 0.72, 0.90)
+CUTS = b.LONG_CUTS
 
 
 def say(x):
@@ -431,7 +431,7 @@ def pack():
     known = ("Canis lupus", "Panthera uncia", "Panthera tigris", "Panthera leo", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata", "Chloris chloris",
              "Chelonia mydas", "Ursus maritimus", "Loxodonta africana", "Giraffa camelopardalis", "Acinonyx jubatus", "Saiga tatarica", "Rhincodon typus", "Parnassius apollo", "Bubo scandiacus",
              "Falco peregrinus", "Strigops habroptilus", "Ornithorhynchus anatinus", "Welwitschia mirabilis", "Rafflesia arnoldii", "Hericium erinaceus", "Latimeria chalumnae")
-    for cuts in (CUTS, (0.04, 0.22, 0.60, 0.88), (0.06, 0.30, 0.66, 0.90), (0.08, 0.32, 0.70, 0.90), CUTS):  # the last one stays
+    for cuts in (CUTS,):
         b.assign_rarity(sp, cuts)
         now, all_ = Counter((before[i], sp[i]["rarity"]) for i in before), Counter(e["rarity"] for e in sp.values())
         say(f"{cuts}: {len(sp):,} species: {[(b.TIERS[t], all_[t]) for t in range(5)]}; new ones {[(b.TIERS[t], c) for t, c in sorted(Counter(sp[r[0]]['rarity'] for r in new).items())]}")

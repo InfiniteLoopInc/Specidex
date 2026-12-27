@@ -2,7 +2,8 @@
 """Grow the app's species list from the published one, many machines at once. Doesn't change the app.
 
   find <more>              the next most-seen species on iNaturalist                      -> grow/found.json
-  counts                   sightings of every species by country, from GBIF                  -> grow/counts.json
+  counts <shard> <shards>  sightings of every species by country, from GBIF                  -> grow/part-<shard>.json
+  count_all                the parts together                                               -> grow/counts.json
   look <shard> <shards>    their family, countries, sightings, Wikipedia text              -> grow/look-<shard>.json
   text <shard> <shards>    describe them with BioCLIP 2.5                                  -> grow/text-<shard>.npz
   report                   score today's list and longer ones on the photos of the "Teach with photos" and
@@ -81,7 +82,7 @@ def ask(url, tries=12, timeout=60):
 busy = Counter()
 
 
-def counts():
+def counts(shard, shards):
     """Wild sightings, countries and conservation status of every species GBIF has, asked country by country:
     a few hundred requests, where one per species gets blocked."""
     base = "https://api.gbif.org/v1/occurrence/search?limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
@@ -96,6 +97,11 @@ def counts():
     def species(where, level=0):
         """GBIF lists 1,000 species at a time and stops after about 10,000; longer lists are asked for group by group."""
         out = {}
+        # Too long? Then don't read what the groups below give anyway. (Every species has a kingdom and a phylum, but not always a class.)
+        if level < 2 and len(facet(where, "speciesKey", 9000)) == 1000:
+            for key in facet(where, ranks[level]):
+                out.update(species(f"{where}&{ranks[level]}={key}", level + 1))
+            return out
         for start in range(0, 10000, 1000):
             rows = facet(where, "speciesKey", start)
             out.update(rows)
@@ -106,27 +112,36 @@ def counts():
                 out.update(species(f"{where}&{ranks[level]}={key}", level + 1))
         return out
 
-    status = {}
-    for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX"):
+    shard, shards = int(shard), int(shards)
+    status, places, done = {}, [(x["name"], x["count"]) for x in ask(f"{base}&facet=country&facetLimit=300", timeout=300)["facets"][0]["counts"]], {}
+    say(f"{len(places)} countries")
+    start = time.time()
+    for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX") if shard == 0 else ():
         got = species(f"iucnRedListCategory={code}")
         status.update(dict.fromkeys(got, code))
         say(f"{code}: {len(got):,} species")
-    d = ask(f"{base}&facet=country&facetLimit=300", timeout=300)
-    places = [(x["name"], x["count"]) for x in d["facets"][0]["counts"]]
-    say(f"{len(places)} countries, {d['count']:,} sightings")
-    total, seen = Counter(), {}
-    for k, (place, n) in enumerate(places):
-        got = species(f"country={place}")
-        for key, c in got.items():
-            total[key] += c
-            if c >= b.MIN_COUNTRY_RECORDS and len(place) == 2 and place != "ZZ":
-                seen.setdefault(key, []).append(place)
-        say(f"  {k + 1} {place}: {n:,} sightings, {len(got):,} species; busy {dict(busy)}")
-    big = max(total, key=total.get)
-    say(f"most seen: {big} with {total[big]:,}; house sparrow {total.get('5231190', 0):,}")
+    for place, n in places[shard::shards]:
+        done[place] = species(f"country={place}")
+        say(f"  {place}: {n:,} sightings, {len(done[place]):,} species, {(time.time() - start) / 60:.0f} min; busy {dict(busy)}")
+        (W / f"part-{shard}.json").write_text(json.dumps({"all": [p for p, _ in places], "status": status, "countries": done}))
+
+
+def count_all():
+    parts = [json.loads(f.read_text()) for f in W.glob("part-*.json")]
+    total, seen, status = Counter(), {}, {}
+    missing = set(parts[0]["all"]) - {p for x in parts for p in x["countries"]}
+    if missing:
+        sys.exit(f"countries still to count: {sorted(missing)}")
+    for x in parts:
+        status |= x["status"]
+        for place, got in x["countries"].items():
+            for key, c in got.items():
+                total[key] += c
+                if c >= b.MIN_COUNTRY_RECORDS and len(place) == 2 and place != "ZZ":
+                    seen.setdefault(key, []).append(place)
+    say(f"{len(total):,} species counted; house sparrow {total.get('5231190', 0):,}; {Counter(status.values())}")
     assert len(total) > 200000, "too few species counted"
     (W / "counts.json").write_text(json.dumps({key: [c, status.get(key, "NE"), sorted(seen.get(key, []))] for key, c in total.items()}))
-    say(f"{len(total):,} species counted")
 
 
 def sightings(key):
@@ -439,4 +454,4 @@ def pack():
 if __name__ == "__main__":
     W.mkdir(exist_ok=True)
     stage, *rest = sys.argv[1:]
-    {"find": find, "counts": counts, "look": look, "text": text, "report": report, "tune": tune, "pack": pack}[stage](*rest)
+    {"find": find, "counts": counts, "count_all": count_all, "look": look, "text": text, "report": report, "tune": tune, "pack": pack}[stage](*rest)

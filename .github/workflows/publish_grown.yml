@@ -1,0 +1,46 @@
+name: Publish grown list
+
+# Run from the Actions tab after "Grow species list", then build the app. Puts the longer list, its fingerprints and
+# card data into the "models" release. Without a run, only stores today's fingerprints compactly.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Grow species list run to publish; empty to only compact today's fingerprints
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy
+      - if: inputs.run == ''
+        run: |
+          mkdir pack && gh release download models -D grow -p bioclip-2.5_text_f16.bin -p bioclip-2.5_meta.json
+          cd tools && python3 - <<'PY'
+          import json, numpy as np, grow_list as g
+          m = json.load(open("../grow/bioclip-2.5_meta.json"))
+          t = np.fromfile("../grow/bioclip-2.5_text_f16.bin", "<f2").reshape(-1, m["dim"]).astype(np.float32)
+          assert len(t) == len(m["ids"])
+          q, s = g.compact(t)
+          open("../pack/bioclip-2.5_text_i8.bin", "wb").write(q.tobytes() + s.tobytes())
+          PY
+      - if: inputs.run != ''
+        uses: actions/download-artifact@v4
+        with: {name: grown, path: pack, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}"}
+      - if: inputs.run != ''
+        run: | # keep today's files, to be able to go back
+          mkdir old keep && gh release download models -D old -p bioclip-2.5_text_i8.bin -p bioclip-2.5_meta.json -p species.json -p species_list.json
+          for f in old/*; do cp "$f" "keep/build51_$(basename $f)"; done
+          gh release upload models keep/* --clobber
+      - run: ls -la pack && gh release upload models pack/* --clobber

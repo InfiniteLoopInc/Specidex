@@ -2,6 +2,7 @@
 """Grow the app's species list from the published one, many machines at once. Doesn't change the app.
 
   find <more>              the next most-seen species on iNaturalist                      -> grow/found.json
+  counts                   sightings of every species by country, from GBIF                  -> grow/counts.json
   look <shard> <shards>    their family, countries, sightings, Wikipedia text              -> grow/look-<shard>.json
   text <shard> <shards>    describe them with BioCLIP 2.5                                  -> grow/text-<shard>.npz
   report                   score today's list and longer ones on the photos of the "Teach with photos" and
@@ -55,12 +56,12 @@ class Busy(Exception):
     pass
 
 
-def ask(url, tries=9):
+def ask(url, tries=12, timeout=60):
     """The JSON answer; None if there is none (404 or empty). Waits when a server is busy, and never mistakes that for "none"."""
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": b.UA, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 raw = r.read()
             return json.loads(raw) if raw.strip() else None
         except urllib.error.HTTPError as e:
@@ -68,7 +69,7 @@ def ask(url, tries=9):
                 return None
             busy[e.code] += 1
             wait = e.headers.get("Retry-After") or ""
-            time.sleep(min(120, int(wait)) if wait.isdigit() else min(60, 2 ** k))
+            time.sleep(min(120, int(wait)) if wait.isdigit() else min(120, 2 ** k))
         except Exception:  # noqa: BLE001
             busy["network"] += 1
             time.sleep(min(60, 2 ** k))
@@ -78,14 +79,48 @@ def ask(url, tries=9):
 busy = Counter()
 
 
+def counts():
+    """Wild sightings, countries and conservation status of every species GBIF has, asked country by country:
+    a few hundred requests, where one per species gets blocked."""
+    base = "https://api.gbif.org/v1/occurrence/search?limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
+
+    def species(where, step=20000):
+        out, start = {}, 0
+        while True:
+            d = ask(f"{base}&{where}&facet=speciesKey&facetLimit={step}&facetOffset={start}", timeout=300)
+            rows = ((d or {}).get("facets") or [{}])[0].get("counts", [])
+            out.update({x["name"]: x["count"] for x in rows})
+            start += step
+            time.sleep(1)
+            if len(rows) < step:
+                return out
+
+    status = {}
+    for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX"):
+        got = species(f"iucnRedListCategory={code}")
+        status.update(dict.fromkeys(got, code))
+        say(f"{code}: {len(got):,} species")
+    d = ask(f"{base}&facet=country&facetLimit=300", timeout=300)
+    places = [(x["name"], x["count"]) for x in d["facets"][0]["counts"]]
+    say(f"{len(places)} countries, {d['count']:,} sightings")
+    total, seen = Counter(), {}
+    for k, (place, n) in enumerate(places):
+        got = species(f"country={place}")
+        for key, c in got.items():
+            total[key] += c
+            if c >= b.MIN_COUNTRY_RECORDS and len(place) == 2 and place != "ZZ":
+                seen.setdefault(key, []).append(place)
+        say(f"  {k + 1} {place}: {n:,} sightings, {len(got):,} species; busy {dict(busy)}")
+    (W / "counts.json").write_text(json.dumps({key: [c, status.get(key, "NE"), sorted(seen.get(key, []))] for key, c in total.items()}))
+    say(f"{len(total):,} species counted")
+
+
 def sightings(key):
-    """Wild sightings, countries and conservation status, all from one request."""
-    d = ask(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
-            "&facet=country&country.facetLimit=300&facet=iucnRedListCategory")
-    counts = {x["field"]: x["counts"] for x in (d or {}).get("facets", [])}
-    status = max(counts.get("IUCN_RED_LIST_CATEGORY", []), key=lambda x: x["count"], default={"name": "NE"})["name"]
-    return {"occ": (d or {}).get("count") or 0, "iucn": status,
-            "countries": sorted(x["name"] for x in counts.get("COUNTRY", []) if x["count"] >= b.MIN_COUNTRY_RECORDS and len(x["name"]) == 2)}
+    occ, status, places = COUNTED.get(str(key), (0, "NE", []))
+    return {"occ": occ, "iucn": status, "countries": places}
+
+
+COUNTED = {}
 
 
 def wikipedia(names):
@@ -113,6 +148,7 @@ def wikipedia(names):
 
 def look(shard, shards):
     shard, shards = int(shard), int(shards)
+    COUNTED.update(json.loads((W / "counts.json").read_text()))
     rows = json.loads((W / "found.json").read_text())[shard::shards]
     pages = wikipedia([r[0] for r in rows])
     say(f"{len(pages):,} of {len(rows):,} have a Wikipedia page")
@@ -313,4 +349,4 @@ def pack():
 if __name__ == "__main__":
     W.mkdir(exist_ok=True)
     stage, *rest = sys.argv[1:]
-    {"find": find, "look": look, "text": text, "report": report, "pack": pack}[stage](*rest)
+    {"find": find, "counts": counts, "look": look, "text": text, "report": report, "pack": pack}[stage](*rest)

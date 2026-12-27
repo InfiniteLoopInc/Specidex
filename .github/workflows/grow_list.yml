@@ -34,9 +34,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: grow-found, path: grow/found.json, retention-days: 60}
 
+  counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy && python tools/grow_list.py counts
+      - uses: actions/upload-artifact@v4
+        with: {name: gbif-counts, path: grow/counts.json, retention-days: 60}
+
   look:
-    needs: find
-    if: "!cancelled() && (needs.find.result == 'success' || inputs.found_run != '')"
+    needs: [find, counts]
+    if: "!cancelled() && needs.counts.result == 'success' && (needs.find.result == 'success' || inputs.found_run != '')"
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -53,6 +64,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.shard == 0 && inputs.found_run != ''
         with: {name: grow-found, path: grow/found.json, retention-days: 60}
+      - uses: actions/download-artifact@v4
+        with: {name: gbif-counts, path: grow}
       - run: gh release download models -D grow -p species_list.json -p species.json
       - run: python tools/grow_list.py look ${{ matrix.shard }} 8
       - uses: actions/upload-artifact@v4

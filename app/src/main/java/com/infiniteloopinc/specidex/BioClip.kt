@@ -33,6 +33,12 @@ class BioClip private constructor(
     /** How sure the app must be before naming a species, tuned per model (tools/model_pack.py tune). */
     val minConfidence: Float,
     val minLead: Float,
+    /**
+     * Rows of seldom-seen species added later, and what they start behind: without this they would take
+     * answers away from the species people meet far more often (tools/grow_list.py tune).
+     */
+    private val late: IntRange,
+    private val handicap: Float,
 ) : AutoCloseable {
 
     /** Probability for every row in [ids], averaged over the given square crops. */
@@ -48,7 +54,7 @@ class BioClip private constructor(
                 val e = embeddings[c]
                 var dot = 0f
                 for (k in 0 until dim) dot += row[k] * e[k]
-                logits[c][r] = logitScale * scales[r] * dot
+                logits[c][r] = logitScale * scales[r] * dot - (if (r in late) handicap else 0f)
             }
         }
         val avg = FloatArray(ids.size)
@@ -127,6 +133,7 @@ class BioClip private constructor(
                 env, session, ids, text, scales, dim,
                 meta.getDouble("logit_scale").toFloat(), floats("mean"), floats("std"), meta.getInt("size"),
                 meta.optDouble("min_confidence", 0.5).toFloat(), meta.optDouble("min_lead", 1.6).toFloat(),
+                meta.optInt("late_from", 0) until meta.optInt("late_to", 0), meta.optDouble("late_handicap", 0.0).toFloat(),
             )
         }
 

@@ -1,13 +1,16 @@
 name: Grow list settings
 
 # Run from the Actions tab. Tests, with the results of a "Grow species list" run, whether species that people see more
-# often should get the benefit of the doubt (tools/grow_list.py tune). Only prints.
+# often should get the benefit of the doubt (tools/grow_list.py tune), or makes the files for the app again (pack).
 on:
   workflow_dispatch:
     inputs:
       run:
         description: Grow species list run
         required: true
+      stage:
+        description: tune (test settings) or pack (make the files for the app again)
+        default: tune
 
 permissions:
   contents: read
@@ -35,4 +38,7 @@ jobs:
         with: {pattern: "teach-*", merge-multiple: true, path: grow/teach, run-id: "51933866483", github-token: "${{ github.token }}"}
       - env:
           OPENBLAS_NUM_THREADS: "1"
-        run: python tools/grow_list.py tune
+        run: python tools/grow_list.py ${{ inputs.stage }}
+      - if: inputs.stage == 'pack'
+        uses: actions/upload-artifact@v4
+        with: {name: grown, path: grow/pack, retention-days: 60}

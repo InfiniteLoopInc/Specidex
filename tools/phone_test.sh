@@ -69,6 +69,43 @@ check "dog" 'identify dog.jpg "Canis lupus familiaris"'; shot dog
 check "farm duck" 'identify duck.jpg "Anas platyrhynchos"'; shot duck
 stop
 
+say "4b. Mark the animal: a photo with a small ladybird in the corner of a busy picture"
+python3 - <<'PY'
+from PIL import Image
+big, bug = Image.open("dog.jpg").convert("RGB").resize((1200, 900)), Image.open("photo.jpg").convert("RGB")
+w, h = bug.size
+side = min(w, h)
+big.paste(bug.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2)).resize((300, 300)), (860, 40))
+big.save("corner.jpg", quality=92)
+PY
+check "without a box it's the dog" 'identify corner.jpg "Canis lupus familiaris"'
+stop; put corner.jpg files/catches/u.jpg; put un.json files/unidentified.json; launch; ready; sleep 2
+tap Unidentified; sleep 3; adb shell input tap 60 190; sleep 3; shot pending; tap "Mark it"; sleep 3; shot mark
+B=$(text | grep -oE 'content-desc="Photo to mark"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE "[0-9]+" | tail -4); echo "photo area: $B"
+swipe=$(python3 - $B <<'PY'
+import sys
+l, t, r, b = map(int, sys.argv[1:])
+s = min((r - l) / 1200, (b - t) / 900)
+x, y = l + (r - l - 1200 * s) / 2, t + (b - t - 900 * s) / 2
+print(int(x + 862 * s), int(y + 45 * s), int(x + 1158 * s), int(y + 335 * s), 700)
+PY
+)
+adb shell input swipe $swipe; sleep 1; shot box; tap "Identify this"
+for _ in $(seq 40); do sleep 2; T=$(text); echo "$T" | grep -qi "% sure\|can't" && break; done
+echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo; shot boxed
+check "with a box it's the ladybird" 'echo "$T" | grep -qi "Coccinella septempunctata"'
+stop
+
+say "4c. The camera, then a second photo"
+shutter() { sleep 6; adb shell input keyevent 27; sleep 6; shot "camera$1"
+  B=$(text | grep -oE 'resource-id="[^"]*(done_button|btn_done|confirm)[^"]*"[^>]*bounds="[^"]+"' | grep -oE "\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" | head -1 | grep -oE "[0-9]+"); set -- $B
+  [ -n "$4" ] && adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || { echo "no confirm button found:"; text | grep -oE 'resource-id="[^"]+"' | sort -u | tail -12; }; }
+scanned() { for _ in $(seq 40); do sleep 2; T=$(text); echo "$T" | grep -qi "% sure\|Not sure what" && break; done; sleep 6; T=$(text); echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo; }
+launch; ready; sleep 1; adb shell input tap 160 562; sleep 3; tap "camera"; shutter one; scanned; shot first
+adb shell input swipe 160 500 160 200 300; sleep 1; tap "Add a second photo"; shutter two; scanned; adb shell input swipe 160 500 160 200 300; sleep 1; shot second
+check "a second photo was used" 'text | grep -q "Replace the second photo"'
+stop
+
 say "5. A damaged list"
 printf '[{"id":"a","speciesId":"Apis mel' > broken.json; put broken.json files/catches.json
 launch; ready; sleep 2; stop

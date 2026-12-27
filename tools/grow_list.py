@@ -390,6 +390,22 @@ def pack():
     sp = db["species"]
     before = {i: x["rarity"] for i, x in sp.items()}
     fixed = Counter()
+    if (W / "counts.json").exists():  # newer counts than the ones the lookups used
+        COUNTED.update(json.loads((W / "counts.json").read_text()))
+        for name, i, card in new:
+            got = sightings(name, i["key"])
+            i["countries"] = card["countries"] = got["countries"]
+            card["occ"], card["iucn"] = got["occ"], got["iucn"]
+        for i, e in sp.items():
+            if i in b.WILD or i == b.DINGO[0] or i not in listed["info"]:
+                continue
+            got = sightings(i, listed["info"][i].get("key"))
+            for k in ("occ", "iucn", "countries"):
+                if not e.get(k) and got[k] and not (k == "iucn" and got[k] == "NE"):
+                    e[k] = got[k]
+                    fixed[k] += 1
+                    if k == "countries":
+                        listed["info"][i]["countries"] = got[k]
     for f in W.glob("look-*.json"):
         for i, m in json.loads(f.read_text())["mended"].items():
             e = sp[i]

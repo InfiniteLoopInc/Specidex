@@ -33,6 +33,8 @@ W = Path(__file__).resolve().parent.parent / "grow"
 GONE = {"Canis familiaris"}  # in the list as Canis lupus familiaris
 STYLE = "taxonomic"  # as model_pack.TUNED["v2.5"]
 # With 100,000 species, most new ones are seldom seen: the Common, Uncommon and Rare cards of today keep their rating.
+# New species start this far behind (in logits), so seldom-seen lookalikes don't take over: measured by "tune"
+HANDICAP = 1.4
 CUTS = (0.05, 0.30, 0.72, 0.90)
 
 
@@ -386,7 +388,7 @@ def pack():
     with open(out / "bioclip-2.5_text_i8.bin", "wb") as f:  # all rows, then their scales
         f.write(q.tobytes())
         f.write(s.tobytes())
-    (out / "bioclip-2.5_meta.json").write_text(json.dumps(meta | {"ids": ids}))
+    (out / "bioclip-2.5_meta.json").write_text(json.dumps(meta | {"ids": ids, "late_from": n, "late_to": n + len(new), "late_handicap": HANDICAP}))
     listed = json.loads((W / "species_list.json").read_text())
     db = json.loads((W / "species.json").read_text())
     sp = db["species"]
@@ -409,16 +411,27 @@ def pack():
                 fixed["text"] += 1
     say(f"gaps filled in today's list: {dict(fixed)}")
     for name, _, card in new:
+        card["occ"] = card["occ"] or card["inat"]  # GBIF files some species under another name; iNaturalist's count then
         sp.setdefault(name, card)
-    b.assign_rarity(sp, CUTS)
-    now, old = Counter((before[i], sp[i]["rarity"]) for i in before), Counter(sp[i]["rarity"] for i in sp)
-    say(f"{len(sp):,} species. All: {[(b.TIERS[t], old[t]) for t in range(5)]}")
-    for t in range(5):
-        say(f"  was {b.TIERS[t]}: " + ", ".join(f"{b.TIERS[u]} {now[t, u]}" for u in range(5) if now[t, u]))
-    say(f"  new ones: {Counter(b.TIERS[sp[r[0]]['rarity']] for r in new)}")
-    for i in ("Canis lupus", "Panthera uncia", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata"):
-        if i in sp:
-            say(f"    {sp[i]['common']}: {b.TIERS[before.get(i, 0)] if i in before else 'new'} -> {b.TIERS[sp[i]['rarity']]}")
+    for i, e in sp.items():
+        if not e["occ"] and e.get("inat"):
+            e["occ"] = e["inat"]
+    known = ("Canis lupus", "Panthera uncia", "Panthera tigris", "Panthera leo", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata", "Chloris chloris",
+             "Chelonia mydas", "Ursus maritimus", "Loxodonta africana", "Giraffa camelopardalis", "Acinonyx jubatus", "Saiga tatarica", "Rhincodon typus", "Parnassius apollo", "Bubo scandiacus",
+             "Falco peregrinus", "Strigops habroptilus", "Ornithorhynchus anatinus", "Welwitschia mirabilis", "Rafflesia arnoldii", "Hericium erinaceus", "Latimeria chalumnae")
+    for cuts in (CUTS, (0.04, 0.22, 0.60, 0.88), (0.06, 0.30, 0.66, 0.90), (0.08, 0.32, 0.70, 0.90), CUTS):  # the last one stays
+        b.assign_rarity(sp, cuts)
+        now, all_ = Counter((before[i], sp[i]["rarity"]) for i in before), Counter(e["rarity"] for e in sp.values())
+        say(f"{cuts}: {len(sp):,} species: {[(b.TIERS[t], all_[t]) for t in range(5)]}; new ones {[(b.TIERS[t], c) for t, c in sorted(Counter(sp[r[0]]['rarity'] for r in new).items())]}")
+        for t in range(5):
+            say(f"  was {b.TIERS[t]}: " + ", ".join(f"{b.TIERS[u]} {now[t, u]}" for u in range(5) if now[t, u]))
+        say("  " + "; ".join(f"{sp[i]['common']} ({sp[i]['occ']:,}, {sp[i]['iucn']}) {b.TIERS[before[i]] if i in before else 'new'} -> {b.TIERS[sp[i]['rarity']]}" for i in known if i in sp))
+    for g in sorted({e["group"] for e in sp.values()}):
+        v = sorted(e["occ"] for e in sp.values() if e["group"] == g and e["occ"])
+        say(f"  {g}: {len(v):,}; sightings at 4, 16, 30, 45, 60, 72, 80, 90%: {[v[int(len(v) * c)] for c in (0.04, 0.16, 0.3, 0.45, 0.6, 0.72, 0.8, 0.9)]}")
+    say(f"still without sightings: {sum(not e['occ'] for e in sp.values())}; without countries: {sum(not e.get('countries') for e in sp.values())}")
+    down = sorted((i for i in before if before[i] == 4 and sp[i]["rarity"] < 4 and sp[i]["iucn"] in ("VU", "NT")), key=lambda i: -(sp[i].get("inat") or 0))
+    say(f"threatened, no longer Legendary: {len(down)}: {[(sp[i]['common'], sp[i]['occ'], sp[i]['iucn'], b.TIERS[sp[i]['rarity']]) for i in down[:40]]}")
     (out / "species_list.json").write_text(json.dumps({"ids": listed["ids"] + [r[0] for r in new], "info": listed["info"] | {r[0]: r[1] for r in new}}, ensure_ascii=False))
     (out / "species.json").write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")))
 

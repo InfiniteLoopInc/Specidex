@@ -249,10 +249,72 @@ def compact(mat):
     return np.round(mat / scale[:, None]).astype(np.int8), scale.astype("<f4")
 
 
-def report():
+def often(ids, info, sp):
+    """How often people see each species: the log of its verified sightings on iNaturalist (or its share of GBIF's)."""
+    known = [(e["occ"], info[i].get("seen") or e.get("inat")) for i, e in sp.items() if i in info and e["occ"] and (info[i].get("seen") or e.get("inat"))]
+    ratio = float(np.median([y / x for x, y in known]))
+    out = np.full(len(ids), np.log(1000.0), np.float32)  # "not a living thing" counts like a species of middling fame
+    for k, i in enumerate(ids):
+        if not i.startswith("_none:"):
+            e = sp.get(i, {})
+            n = (info.get(i) or {}).get("seen") or e.get("inat") or (e.get("occ") or 0) * ratio
+            out[k] = np.log(np.clip(n, 30, 100000))
+    return out - np.log(1000.0)
+
+
+def tune():
+    """Should species that people see more often get the benefit of the doubt, and by how much?"""
+    import random
     import photo_teach as full
     meta, n, new, ids, mat = everything()
     info = json.loads((W / "species_list.json").read_text())["info"] | {r[0]: r[1] for r in new}
+    sp = json.loads((W / "species.json").read_text())["species"] | {r[0]: r[2] for r in new}
+    tests, img, share = photos(ids, new)
+    full.kin = kin
+    fame, late = often(ids, info, sp), np.zeros(len(ids), np.float32)
+    late[n:n + len(new)] = -1
+    conf = meta["min_confidence"]
+    ways = {"seen more often": (0.1, 0.2, 0.3, 0.45), "only against new species": (0.7, 1.4, 2.1)}
+    rnd = random.Random(9)
+    half = [rnd.random() < 0.5 for _ in tests]
+    rows_out = []
+    for title, extra in ((f"Today ({n:,})", 0), ("+20,000", min(20000, len(new))), (f"+{len(new):,}", len(new))):
+        rows = np.r_[np.arange(n + extra), np.arange(n + len(new), len(ids))]
+        names = [ids[i] for i in rows]
+        zero = np.zeros((len(rows), meta["dim"]), np.float32)
+        full.G.clear()
+        full.G.update(img=img, tests=tests, names=names, info=info, real=np.array([not i.startswith("_none:") for i in names]), scale=meta["logit_scale"],
+                      text=mat[rows], ways={"seen more often": (zero, fame[rows]), "only against new species": (zero, late[rows])}, lead=meta["min_lead"], masks={}, merge=True)
+        configs = [(None, 0, 1.0, [conf])] + [(w, a, 1.0, [conf]) for w, xs in ways.items() for a in xs if extra or w == "seen more often"]
+        for (w, a, _, _), res in zip(configs, full.run(configs)):
+            rows_out.append((f"{title}" + (f", {w} {a}" if w else ""), res))
+    groups = ["insect", *full.TESTS]
+    size = Counter((info[i].get("group") or "other") for i in ids[:n])
+
+    def rate(a, ks):
+        x = [r[0] for k in ks for r in a[k]]
+        return np.array([100 * np.mean([r == w for r in x]) for w in ("right", "group", "unsure", "wrong")]) if x else np.zeros(4)
+
+    cell = lambda r: f"{r[0]:.1f} / {r[1]:.1f} / {r[2]:.1f} / {r[3]:.1f}"  # noqa: E731
+    L = ["| Setup | everyday (half 1) | everyday (half 2) | one each (half 1) | one each (half 2) | everyday, new species | reptiles, each | insects, each | fish, everyday | pets |", "|---|" + "---|" * 9]
+    total = sum(share[g] for g in groups)
+    pickk = lambda st, g, h=None: [k for k, t in enumerate(tests) if t["set"] == st and (g is None or t["group"] == g) and (h is None or half[k] == h)]  # noqa: E731
+    for name, a in rows_out:
+        every = [sum(share[g] / total * rate(a, pickk("everyday", g, h)) for g in groups) for h in (True, False)]
+        each = [np.mean([rate(a, pickk("each", g, h)) for g in groups], axis=0) for h in (True, False)]
+        fresh = [k for k in pickk("everyday", None) if (tests[k]["rank"] or 0) >= 0 and tests[k]["rank"] is not None]
+        L.append(f"| {name} | " + " | ".join(cell(x) for x in [*every, *each, rate(a, fresh), rate(a, pickk("each", "reptile or amphibian")), rate(a, pickk("each", "insect")),
+                                                              rate(a, pickk("everyday", "fish")), rate(a, pickk("pets", None))]) + " |")
+    say("\n".join(L))
+
+
+def kin(i):
+    return i if i.startswith("Canis lupus") else " ".join(i.split()[:2])
+
+
+def photos(ids, new):
+    """The test photos of both photo runs, their fingerprints, and how common each kind of life is among sightings."""
+    import photo_teach as full
     tests, img, share = [], [], None
     for folder in ("old", "teach"):
         plan = json.loads((W / folder / "plan.json").read_text())
@@ -260,9 +322,7 @@ def report():
         tests += t
         img.append(e)
         share = plan.get("share") or share
-    img = np.concatenate(img)
-    listed = set(ids)
-    fresh = {r[0]: k for k, r in enumerate(new)}
+    listed, fresh = set(ids), {r[0]: k for k, r in enumerate(new)}
     for t in tests:
         t.setdefault("group", "insect")
         if "answers" not in t:
@@ -270,9 +330,14 @@ def report():
         if not t["answers"] and t["species"] in listed:
             t["answers"] = [t["species"]]
         t["rank"] = min((fresh.get(a, -1) for a in t["answers"]), default=None)  # -1: in today's list; None: in no list
+    return tests, np.concatenate(img), share
 
-    def kin(i):
-        return i if i.startswith("Canis lupus") else " ".join(i.split()[:2])
+
+def report():
+    import photo_teach as full
+    meta, n, new, ids, mat = everything()
+    info = json.loads((W / "species_list.json").read_text())["info"] | {r[0]: r[1] for r in new}
+    tests, img, share = photos(ids, new)
     full.kin = kin
     q, s = compact(mat)
     lists = {f"Today ({n:,})": (0, mat), "+20,000": (min(20000, len(new)), mat), f"+{len(new):,}": (len(new), mat), f"+{len(new):,}, stored compactly": (len(new), q * s[:, None])}
@@ -361,4 +426,4 @@ def pack():
 if __name__ == "__main__":
     W.mkdir(exist_ok=True)
     stage, *rest = sys.argv[1:]
-    {"find": find, "counts": counts, "look": look, "text": text, "report": report, "pack": pack}[stage](*rest)
+    {"find": find, "counts": counts, "look": look, "text": text, "report": report, "tune": tune, "pack": pack}[stage](*rest)

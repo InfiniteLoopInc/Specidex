@@ -84,16 +84,25 @@ def counts():
     a few hundred requests, where one per species gets blocked."""
     base = "https://api.gbif.org/v1/occurrence/search?limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
 
-    def species(where, step=1000):  # 1,000 is the most GBIF gives at once
-        out, start = {}, 0
-        while True:
-            d = ask(f"{base}&{where}&facet=speciesKey&facetLimit={step}&facetOffset={start}", timeout=300)
-            rows = ((d or {}).get("facets") or [{}])[0].get("counts", [])
-            out.update({x["name"]: x["count"] for x in rows})
-            start += step
-            time.sleep(0.3)
-            if len(rows) < step:
+    def facet(where, field, start=0):
+        d = ask(f"{base}&{where}&facet={field}&facetLimit=1000&facetOffset={start}", timeout=300)
+        time.sleep(0.2)
+        return {x["name"]: x["count"] for x in ((d or {}).get("facets") or [{}])[0].get("counts", [])}
+
+    ranks = ["kingdomKey", "phylumKey", "classKey", "orderKey", "familyKey", "genusKey"]
+
+    def species(where, level=0):
+        """GBIF lists 1,000 species at a time and stops after about 10,000; longer lists are asked for group by group."""
+        out = {}
+        for start in range(0, 10000, 1000):
+            rows = facet(where, "speciesKey", start)
+            out.update(rows)
+            if len(rows) < 1000:
                 return out
+        if level < len(ranks):
+            for key in facet(where, ranks[level]):
+                out.update(species(f"{where}&{ranks[level]}={key}", level + 1))
+        return out
 
     status = {}
     for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX"):

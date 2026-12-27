@@ -94,6 +94,11 @@ def counts():
     say(f"GBIF's copy of {months[-1]}")
     columns = {c[0].lower(): c[1] for c in db.execute(f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()}
     say({c: columns.get(c) for c in ("specieskey", "countrycode", "basisofrecord", "occurrencestatus")})
+    say(columns)
+    first = db.execute(f"SELECT file FROM glob('{path}') ORDER BY 1 LIMIT 1").fetchone()[0]
+    say(db.execute(f"SELECT basisofrecord, occurrencestatus, count(*), min(specieskey), max(countrycode) FROM read_parquet('{first}') GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 12").fetchall())
+    say(db.execute(f"SELECT * FROM read_parquet('{first}') LIMIT 1").fetchall())
+    say(db.execute(f"SELECT DISTINCT species, specieskey, taxonkey FROM read_parquet('{path}') WHERE species IN ('Passer domesticus', 'Chloris chloris') LIMIT 6").fetchall())
     start = time.time()
     rows = db.execute(f"""SELECT specieskey, countrycode, count(*) FROM read_parquet('{path}')
                           WHERE basisofrecord = 'HUMAN_OBSERVATION' AND occurrencestatus = 'PRESENT' AND specieskey IS NOT NULL GROUP BY 1, 2""").fetchall()

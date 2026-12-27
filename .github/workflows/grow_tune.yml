@@ -8,6 +8,9 @@ on:
       run:
         description: Grow species list run
         required: true
+      counts_run:
+        description: Grow species list run with newer sighting counts; empty to use the lookups' own
+        default: ""
       stage:
         description: tune (test settings) or pack (make the files for the app again)
         default: tune
@@ -31,6 +34,9 @@ jobs:
       - run: pip install -q numpy
       - uses: actions/download-artifact@v4
         with: {pattern: "grow-*", merge-multiple: true, path: grow, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}"}
+      - if: inputs.counts_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: gbif-counts, path: grow, run-id: "${{ inputs.counts_run }}", github-token: "${{ github.token }}"}
       - run: gh release download models -D grow -p species_list.json -p species.json -p bioclip-2.5_meta.json -p bioclip-2.5_text_f16.bin
       - uses: actions/download-artifact@v4
         with: {pattern: "trial-*", merge-multiple: true, path: grow/old, run-id: "51878611594", github-token: "${{ github.token }}"}

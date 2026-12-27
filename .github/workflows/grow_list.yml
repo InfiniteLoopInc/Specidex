@@ -35,13 +35,20 @@ jobs:
         with: {name: grow-found, path: grow/found.json, retention-days: 60}
 
   counts:
+    needs: find
+    if: "!cancelled() && (needs.find.result == 'success' || inputs.found_run != '')"
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -q numpy && python tools/grow_list.py counts
+      - uses: actions/download-artifact@v4 # conservation status, counted earlier
+        with: {name: gbif-part-0, path: grow/status, run-id: "52172954173", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: grow-found, path: grow, run-id: "${{ inputs.found_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: gh release download models -D grow -p species_list.json
+      - run: pip install -q numpy duckdb && python tools/grow_list.py counts
       - uses: actions/upload-artifact@v4
         with: {name: gbif-counts, path: grow/counts.json, retention-days: 60}
 

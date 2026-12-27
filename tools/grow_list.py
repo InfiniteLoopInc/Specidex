@@ -2,7 +2,7 @@
 """Grow the app's species list from the published one, many machines at once. Doesn't change the app.
 
   find <more>              the next most-seen species on iNaturalist                      -> grow/found.json
-  counts                   sightings of every species by country, from GBIF                  -> grow/counts.json
+  counts                   sightings of every species by country, from GBIF's monthly copy   -> grow/counts.json
   look <shard> <shards>    their family, countries, sightings, Wikipedia text              -> grow/look-<shard>.json
   text <shard> <shards>    describe them with BioCLIP 2.5                                  -> grow/text-<shard>.npz
   report                   score today's list and longer ones on the photos of the "Teach with photos" and
@@ -35,7 +35,7 @@ STYLE = "taxonomic"  # as model_pack.TUNED["v2.5"]
 # With 100,000 species, most new ones are seldom seen: the Common, Uncommon and Rare cards of today keep their rating.
 # New species start this far behind (in logits), so seldom-seen lookalikes don't take over: measured by "tune"
 HANDICAP = 1.4
-CUTS = (0.05, 0.30, 0.72, 0.90)
+CUTS = b.LONG_CUTS
 
 
 def say(x):
@@ -71,7 +71,7 @@ def ask(url, tries=12, timeout=60):
                 return None
             busy[e.code] += 1
             wait = e.headers.get("Retry-After") or ""
-            time.sleep(min(120, int(wait)) if wait.isdigit() else min(120, 2 ** k))
+            time.sleep(min(180, max(int(wait) if wait.isdigit() else 0, 2 ** k)))
         except Exception:  # noqa: BLE001
             busy["network"] += 1
             time.sleep(min(60, 2 ** k))
@@ -82,56 +82,52 @@ busy = Counter()
 
 
 def counts():
-    """Wild sightings, countries and conservation status of every species GBIF has, asked country by country:
-    a few hundred requests, where one per species gets blocked."""
-    base = "https://api.gbif.org/v1/occurrence/search?limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
-
-    def facet(where, field, start=0):
-        d = ask(f"{base}&{where}&facet={field}&facetLimit=1000&facetOffset={start}", timeout=300)
-        time.sleep(0.2)
-        return {x["name"]: x["count"] for x in ((d or {}).get("facets") or [{}])[0].get("counts", [])}
-
-    ranks = ["kingdomKey", "phylumKey", "classKey", "orderKey", "familyKey", "genusKey"]
-
-    def species(where, level=0):
-        """GBIF lists 1,000 species at a time and stops after about 10,000; longer lists are asked for group by group."""
-        out = {}
-        for start in range(0, 10000, 1000):
-            rows = facet(where, "speciesKey", start)
-            out.update(rows)
-            if len(rows) < 1000:
-                return out
-        if level < len(ranks):
-            for key in facet(where, ranks[level]):
-                out.update(species(f"{where}&{ranks[level]}={key}", level + 1))
-        return out
-
-    status = {}
-    for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX"):
-        got = species(f"iucnRedListCategory={code}")
-        status.update(dict.fromkeys(got, code))
-        say(f"{code}: {len(got):,} species")
-    d = ask(f"{base}&facet=country&facetLimit=300", timeout=300)
-    places = [(x["name"], x["count"]) for x in d["facets"][0]["counts"]]
-    say(f"{len(places)} countries, {d['count']:,} sightings")
-    total, seen = Counter(), {}
-    for k, (place, n) in enumerate(places):
-        got = species(f"country={place}")
-        for key, c in got.items():
-            total[key] += c
-            if c >= b.MIN_COUNTRY_RECORDS and len(place) == 2 and place != "ZZ":
-                seen.setdefault(key, []).append(place)
-        say(f"  {k + 1} {place}: {n:,} sightings, {len(got):,} species; busy {dict(busy)}")
-    big = max(total, key=total.get)
-    say(f"most seen: {big} with {total[big]:,}; house sparrow {total.get('5231190', 0):,}")
-    assert len(total) > 200000, "too few species counted"
-    (W / "counts.json").write_text(json.dumps({key: [c, status.get(key, "NE"), sorted(seen.get(key, []))] for key, c in total.items()}))
-    say(f"{len(total):,} species counted")
+    """Wild sightings of every species by country, from the monthly copy of its data that GBIF publishes for bulk use
+    (https://registry.opendata.aws/gbif/). The conservation status comes from grow/status/part-0.json."""
+    import duckdb
+    db = duckdb.connect()
+    db.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-east-1'; SET http_retries=8; SET http_timeout=120000; SET preserve_insertion_order=false")
+    db.execute("CREATE SECRET (TYPE s3, PROVIDER config, REGION 'us-east-1')")
+    listing = urllib.request.urlopen("https://gbif-open-data-us-east-1.s3.us-east-1.amazonaws.com/?list-type=2&prefix=occurrence/&delimiter=/", timeout=60).read().decode()
+    months = sorted(re.findall(r"<Prefix>occurrence/(\d{4}-\d\d-\d\d)/</Prefix>", listing))
+    path = f"s3://gbif-open-data-us-east-1/occurrence/{months[-1]}/occurrence.parquet/*"
+    say(f"GBIF's copy of {months[-1]}")
+    status = json.loads((W / "status/part-0.json").read_text())["status"]
+    wanted = [x[0] for x in json.loads((W / "found.json").read_text())] + json.loads((W / "species_list.json").read_text())["ids"]
+    seen = f"FROM read_parquet('{path}') WHERE basisofrecord = 'HUMAN_OBSERVATION' AND occurrencestatus = 'DETECTED' AND species IS NOT NULL"
+    start = time.time()
+    rows = db.execute(f"SELECT species, kingdom, countrycode, count(*) {seen} GROUP BY 1, 2, 3").fetchall()
+    say(f"{len(rows):,} species and country pairs in {(time.time() - start) / 60:.0f} min")
+    per = {}
+    for name, kingdom, place, n in rows:
+        per.setdefault(name, {}).setdefault(kingdom, Counter())[place] += n
+    counts_ = {name: max(ks.values(), key=lambda c: sum(c.values())) for name, ks in per.items()}  # a few names are used twice
+    # GBIF files some species under another name now: go by the name that observers used most for it.
+    db.execute("CREATE TABLE wanted (name VARCHAR)")
+    lost = [i for i in wanted if i not in counts_]
+    db.executemany("INSERT INTO wanted VALUES (?)", [(i,) for i in lost])
+    alias, races = {}, {}
+    for said, name, n in db.execute(f"""SELECT w.name, species, count(*) FROM (SELECT species, regexp_extract(verbatimscientificname, '^\\S+ \\S+') AS said {seen}) o
+                                        JOIN wanted w ON w.name = o.said GROUP BY 1, 2 ORDER BY 3""").fetchall():
+        alias[said] = name
+    for race, place, n in db.execute(f"""SELECT w.name, countrycode, count(*) FROM (SELECT species || ' ' || infraspecificepithet AS race, countrycode {seen} AND infraspecificepithet IS NOT NULL) o
+                                         JOIN wanted w ON w.name = o.race GROUP BY 1, 2""").fetchall():
+        races.setdefault(race, Counter())[place] += n
+    out = {}
+    for i in wanted:
+        c = races.get(i) or counts_.get(i) or counts_.get(alias.get(i))
+        if c:
+            out[i] = [sum(c.values()), sorted(p for p, n in c.items() if p and len(p) == 2 and p != "ZZ" and n >= b.MIN_COUNTRY_RECORDS)]
+    say(f"{len(counts_):,} species in GBIF's copy; {len(out):,} of our {len(wanted):,} counted, {len(alias):,} of them by another name; house sparrow {out.get('Passer domesticus', [0])[0]:,}, "
+        f"greenfinch {out.get('Chloris chloris', [0])[0]:,}; {Counter(status.values())}")
+    say(f"not found, for example: {[i for i in wanted if i not in out][:30]}")
+    assert len(out) > 0.9 * len(wanted) and len(status) > 20000, "too few species counted"
+    (W / "counts.json").write_text(json.dumps({"names": out, "status": status}, ensure_ascii=False))
 
 
-def sightings(key):
-    occ, status, places = COUNTED.get(str(key), (0, "NE", []))
-    return {"occ": occ, "iucn": status, "countries": places}
+def sightings(name, key):
+    occ, places = COUNTED["names"].get(name, (0, []))
+    return {"occ": occ, "iucn": COUNTED["status"].get(str(key), "NE"), "countries": places}
 
 
 COUNTED = {}
@@ -177,7 +173,7 @@ def look(shard, shards):
         name, seen, common, group, kingdom = row
         m = b.gbif_match(name, kingdom) or {}
         if m.get("key"):
-            asked[m["key"]] = sightings(m["key"])
+            asked[m["key"]] = sightings(name, m["key"])
         info = {k: m.get(k) for k in ("kingdom", "phylum", "class", "order", "family")}
         info |= {"common": common, "group": group or ext.OTHER_GROUPS.get(m.get("class"), "other"), "key": m.get("key"), "seen": seen,
                  "countries": asked[m["key"]]["countries"] if m.get("key") else None}
@@ -193,7 +189,7 @@ def look(shard, shards):
             out.append(r)
             if k % 500 == 0:
                 say(f"  {k:,}/{len(rows):,}; busy: {dict(busy)}")
-        mended = dict(zip(gaps, ex.map(lambda i: sightings(info[i]["key"]), gaps)))
+        mended = dict(zip(gaps, ex.map(lambda i: sightings(i, info[i]["key"]), gaps)))
     for i, (t, x, d) in wikipedia(bare).items():
         if b.wiki_is_about(i, {"title": t, "extract": x, "description": d}):
             mended.setdefault(i, {}).update(text=x, title=t)
@@ -394,6 +390,22 @@ def pack():
     sp = db["species"]
     before = {i: x["rarity"] for i, x in sp.items()}
     fixed = Counter()
+    if (W / "counts.json").exists():  # newer counts than the ones the lookups used
+        COUNTED.update(json.loads((W / "counts.json").read_text()))
+        for name, i, card in new:
+            got = sightings(name, i["key"])
+            i["countries"] = card["countries"] = got["countries"]
+            card["occ"], card["iucn"] = got["occ"], got["iucn"]
+        for i, e in sp.items():
+            if i in b.WILD or i == b.DINGO[0] or i not in listed["info"]:
+                continue
+            got = sightings(i, listed["info"][i].get("key"))
+            for k in ("occ", "iucn", "countries"):
+                if not e.get(k) and got[k] and not (k == "iucn" and got[k] == "NE"):
+                    e[k] = got[k]
+                    fixed[k] += 1
+                    if k == "countries":
+                        listed["info"][i]["countries"] = got[k]
     for f in W.glob("look-*.json"):
         for i, m in json.loads(f.read_text())["mended"].items():
             e = sp[i]
@@ -419,7 +431,7 @@ def pack():
     known = ("Canis lupus", "Panthera uncia", "Panthera tigris", "Panthera leo", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata", "Chloris chloris",
              "Chelonia mydas", "Ursus maritimus", "Loxodonta africana", "Giraffa camelopardalis", "Acinonyx jubatus", "Saiga tatarica", "Rhincodon typus", "Parnassius apollo", "Bubo scandiacus",
              "Falco peregrinus", "Strigops habroptilus", "Ornithorhynchus anatinus", "Welwitschia mirabilis", "Rafflesia arnoldii", "Hericium erinaceus", "Latimeria chalumnae")
-    for cuts in (CUTS, (0.04, 0.22, 0.60, 0.88), (0.06, 0.30, 0.66, 0.90), (0.08, 0.32, 0.70, 0.90), CUTS):  # the last one stays
+    for cuts in (CUTS,):
         b.assign_rarity(sp, cuts)
         now, all_ = Counter((before[i], sp[i]["rarity"]) for i in before), Counter(e["rarity"] for e in sp.values())
         say(f"{cuts}: {len(sp):,} species: {[(b.TIERS[t], all_[t]) for t in range(5)]}; new ones {[(b.TIERS[t], c) for t, c in sorted(Counter(sp[r[0]]['rarity'] for r in new).items())]}")

@@ -424,6 +424,8 @@ def assign_rarity(species, cuts=(0.04, 0.12, 0.30, 0.60)):
                     tier = 4 - t
                     break
         # Threatened species are rarer finds regardless of record counts.
+        if s["iucn"] in ("VU", "NT") and tier >= 3:
+            tier = 4  # seldom seen as well as threatened, like the snow leopard
         if s["iucn"] in ("CR", "EW"):
             tier = 4
         elif s["iucn"] == "EN":
@@ -465,7 +467,7 @@ def wild_only(species):
 
 # ---------------------------------------------------------------- the longer list
 # The longer list (50,000) reaches much further into seldom-seen species, so a smaller share of it is Common.
-LONG_CUTS = (0.04, 0.16, 0.45, 0.80)
+LONG_CUTS = (0.05, 0.30, 0.70, 0.90)
 
 
 def sightings(key):

@@ -40,12 +40,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -q numpy && python tools/grow_list.py counts ${{ matrix.shard }} 5
+      - run: pip install -q numpy && python tools/grow_list.py counts ${{ matrix.shard }} 4
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "gbif-part-${{ matrix.shard }}", path: "grow/part-*.json", retention-days: 60}

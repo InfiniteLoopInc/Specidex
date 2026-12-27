@@ -72,7 +72,7 @@ def ask(url, tries=12, timeout=60):
                 return None
             busy[e.code] += 1
             wait = e.headers.get("Retry-After") or ""
-            time.sleep(min(120, int(wait)) if wait.isdigit() else min(120, 2 ** k))
+            time.sleep(min(180, max(int(wait) if wait.isdigit() else 0, 2 ** k)))
         except Exception:  # noqa: BLE001
             busy["network"] += 1
             time.sleep(min(60, 2 ** k))
@@ -116,13 +116,26 @@ def counts(shard, shards):
     status, places, done = {}, [(x["name"], x["count"]) for x in ask(f"{base}&facet=country&facetLimit=300", timeout=300)["facets"][0]["counts"]], {}
     say(f"{len(places)} countries")
     start = time.time()
-    for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX") if shard == 0 else ():
-        got = species(f"iucnRedListCategory={code}")
-        status.update(dict.fromkeys(got, code))
-        say(f"{code}: {len(got):,} species")
-    for place, n in places[shard::shards]:
-        done[place] = species(f"country={place}")
-        say(f"  {place}: {n:,} sightings, {len(done[place]):,} species, {(time.time() - start) / 60:.0f} min; busy {dict(busy)}")
+    todo = [("status", code, 0) for code in ("LC", "DD", "NT", "VU", "EN", "CR", "EW", "EX")] if shard == 0 else []
+    todo += [("country", place, n) for place, n in places[shard::shards]]
+    failed = Counter()
+    while todo:
+        what, name, n = todo.pop(0)
+        try:
+            got = species(f"iucnRedListCategory={name}" if what == "status" else f"country={name}")
+        except Busy as e:
+            failed[name] += 1
+            say(f"  {name}: busy, later again ({failed[name]}): {dict(busy)} {e}")
+            if failed[name] > 5:
+                raise
+            todo.append((what, name, n))
+            time.sleep(120)
+            continue
+        if what == "status":
+            status.update(dict.fromkeys(got, name))
+        else:
+            done[name] = got
+        say(f"  {name}: {n:,} sightings, {len(got):,} species, {(time.time() - start) / 60:.0f} min; busy {dict(busy)}")
         (W / f"part-{shard}.json").write_text(json.dumps({"all": [p for p, _ in places], "status": status, "countries": done}))
 
 

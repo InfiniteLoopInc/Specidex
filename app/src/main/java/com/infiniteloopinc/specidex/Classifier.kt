@@ -2,6 +2,7 @@ package com.infiniteloopinc.specidex
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RectF
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.io.FileInputStream
@@ -10,6 +11,7 @@ import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 
 data class Candidate(
@@ -17,6 +19,9 @@ data class Candidate(
     val variant: String?,
     val score: Float,
 )
+
+/** A photo to identify, and where in it the subject is if the player marked it (in parts of the photo, 0 to 1). */
+class View(val photo: Bitmap, val box: RectF? = null)
 
 /**
  * The app's single answer for a photo. [exact] is false when it could only tell the
@@ -118,17 +123,27 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
     }
 
     @Synchronized
-    fun identify(bitmap: Bitmap, country: String? = null): Identification {
-        secrets?.detect(bitmap)?.let { (key, score) ->
+    fun identify(views: List<View>, country: String? = null): Identification {
+        val first = views.first()
+        // A curio only has to be recognised in the first photo, where the player marked it.
+        val area = first.box?.let { around(first.photo, it, MARGINS.last()) } ?: first.photo
+        val curio = secrets?.detect(area)
+        if (area !== first.photo) area.recycle()
+        curio?.let { (key, score) ->
             val sp = db[Secrets.PREFIX + key]
             if (sp != null) return Identification(Candidate(sp, null, score), true, emptyList(), secret = key)
         }
-        val ranked = rank(bitmap, Mode.AUTO, country)
-        val found = identifySpecies(ranked)
+        val ranked = rank(views, Mode.AUTO, country)
+        val sure = when {
+            views.size > 1 -> maxOf(minConfidence, SURE_WITH_TWO)
+            first.box != null -> maxOf(minConfidence, SURE_WITH_BOX)
+            else -> minConfidence
+        }
+        val found = identifySpecies(ranked, sure)
         return found.copy(country = country)
     }
 
-    private fun identifySpecies(ranked: List<Candidate>): Identification {
+    private fun identifySpecies(ranked: List<Candidate>, sure: Float): Identification {
         if (ranked.isEmpty()) return Identification(null, false, emptyList())
 
         // Only species-level labels can be an exact answer. Broad labels from the general
@@ -138,7 +153,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         if (top != null) {
             val rival = ranked.filter { it !== top && !(!isSpecies(it.species) && it.species.order == top.species.order) }
                 .maxOfOrNull { it.score } ?: 0f
-            if (top.score >= minConfidence && top.score >= rival * minLead) {
+            if (top.score >= sure && top.score >= rival * minLead) {
                 return Identification(top, true, ranked.filter { it !== top })
             }
         }
@@ -155,7 +170,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             val sums = HashMap<String, Float>()
             for (c in ranked) key(c.species)?.let { sums[it] = (sums[it] ?: 0f) + c.score }
             val (taxon, sum) = sums.maxByOrNull { it.value } ?: continue
-            if (sum >= minConfidence) {
+            if (sum >= sure) {
                 val example = ranked.first { key(it.species) == taxon }.species
                 // If the general model named this group itself, use its name ("Pelican").
                 val label = ranked.firstOrNull { !isSpecies(it.species) && it.species.sci == taxon }?.species?.common
@@ -166,12 +181,18 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         return Identification(null, false, ranked)
     }
 
-    private fun rank(bitmap: Bitmap, mode: Mode, country: String? = null): List<Candidate> {
+    private fun rank(views: List<View>, mode: Mode, country: String? = null): List<Candidate> {
         // Look at the photo at three zoom levels and average: small subjects
         // (a moth on a wall) are recognised much better when zoomed in.
-        val crops = ZOOMS.map { shrink(centerCrop(bitmap, it), 224) }
+        // When the player marked the subject, look at the marked place instead, from close to wider.
+        val looks = views.map { v ->
+            v.box?.let { box -> MARGINS.map { shrink(around(v.photo, box, it), 224) } }
+                ?: ZOOMS.map { shrink(centerCrop(v.photo, it), 224) }
+        }
+        val crops = looks.flatten()
+        val photos = views.map { it.photo }
         bio?.let { b ->
-            val probs = b.probabilities(crops)
+            val probs = combine(looks.map { b.probabilities(it) })
             if (country != null) {
                 // Favour species recorded in the chosen country (accuracy test: right answers 36% -> 44%).
                 val w = weightsFor(country, b)
@@ -179,7 +200,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
                 for (i in probs.indices) { probs[i] *= w[i]; total += probs[i] }
                 if (total > 0f) for (i in probs.indices) probs[i] /= total
             }
-            crops.forEach { if (it !== bitmap) it.recycle() }
+            crops.forEach { if (it !in photos) it.recycle() }
             val ranked = ArrayList<Candidate>()
             for (row in probs.indices.sortedByDescending { probs[it] }.take(30)) {
                 val sp = db[b.id(row)] ?: continue // also skips the "_none:" non-organism rows
@@ -236,7 +257,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
                 if (prev == null || prev.score < score) best[sp.id] = Candidate(sp, ref.variant, score)
             }
         }
-        crops.forEach { if (it !== bitmap) it.recycle() }
+        crops.forEach { if (it !in photos) it.recycle() }
         val sorted = best.values.sortedByDescending { it.score }
         val topScore = sorted.firstOrNull()?.score ?: 0f
         // Hide long-shot guesses that are far behind the best one.
@@ -311,6 +332,24 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         return b
     }
 
+    /** One verdict from several photos of the same subject: a species has to fit all of them. */
+    private fun combine(each: List<FloatArray>): FloatArray {
+        if (each.size == 1) return each[0]
+        val out = FloatArray(each[0].size) { row -> each.fold(1.0) { p, one -> p * Math.pow(one[row] + 1e-6, TOGETHER) }.toFloat() }
+        val total = out.sum()
+        for (i in out.indices) out[i] /= total
+        return out
+    }
+
+    /** A square around the marked box, [margin] times its longer side, kept inside the photo. */
+    private fun around(b: Bitmap, box: RectF, margin: Float): Bitmap {
+        val longer = max(box.width() * b.width, box.height() * b.height)
+        val side = (longer * margin).toInt().coerceIn(min(16, min(b.width, b.height)), min(b.width, b.height))
+        val x = (box.centerX() * b.width - side / 2f).toInt().coerceIn(0, b.width - side)
+        val y = (box.centerY() * b.height - side / 2f).toInt().coerceIn(0, b.height - side)
+        return Bitmap.createBitmap(b, x, y, side, side)
+    }
+
     private fun centerCrop(b: Bitmap, zoom: Float): Bitmap {
         val side = (min(b.width, b.height) * zoom).toInt().coerceAtLeast(1)
         if (b.width == side && b.height == side) return b
@@ -349,6 +388,12 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         }
 
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
+        // Measured by tools/views_test.py: some background around a marked box helps, and with a box or a
+        // second photo the scores run higher, so the app has to be surer before it names a species.
+        private val MARGINS = listOf(1.25f, 1.6f, 2.2f)
+        private const val TOGETHER = 0.75
+        private const val SURE_WITH_BOX = 0.6f
+        private const val SURE_WITH_TWO = 0.7f
         private const val OTHER_COUNTRY_WEIGHT = 0.1f
 
         private fun mapAsset(context: Context, path: String): MappedByteBuffer {

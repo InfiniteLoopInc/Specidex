@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.alpha
 import java.util.Locale
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -69,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -107,6 +109,7 @@ import com.infiniteloopinc.specidex.Secrets
 import com.infiniteloopinc.specidex.Sounds
 import com.infiniteloopinc.specidex.Species
 import com.infiniteloopinc.specidex.Tracking
+import com.infiniteloopinc.specidex.View
 import com.infiniteloopinc.specidex.CardBacks
 import com.infiniteloopinc.specidex.CatchStats
 import com.infiniteloopinc.specidex.emojiOf
@@ -124,7 +127,8 @@ class Engine(val db: SpeciesDb, val classifier: Classifier)
 
 private sealed interface Screen {
     data object Home : Screen
-    data class Identify(val uri: Uri) : Screen
+    /** [second] is another photo of the same subject, taken to help with a hard one. */
+    data class Identify(val uri: Uri, val second: Uri? = null) : Screen
     data class Card(val catchId: String, val fresh: Boolean, val trackedDown: Boolean = false) : Screen
     data object Unidentified : Screen
     data class Pending(val id: String) : Screen
@@ -149,12 +153,15 @@ fun SpecidexApp() {
     }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var firstUri by rememberSaveable { mutableStateOf<String?>(null) } // set while taking a second photo
 
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val u = pendingUri
-        if (ok && u != null) screen = Screen.Identify(Uri.parse(u))
+        val first = firstUri
+        if (ok && u != null) screen = if (first == null) Screen.Identify(Uri.parse(u)) else Screen.Identify(Uri.parse(first), Uri.parse(u))
     }
-    val openCamera = {
+    val takePhoto = { first: Uri? ->
+        firstUri = first?.toString()
         val f = File(context.cacheDir, "captures/${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
         val u = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
         pendingUri = u.toString()
@@ -164,6 +171,7 @@ fun SpecidexApp() {
             Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
         }
     }
+    val openCamera = { takePhoto(null) }
 
     // Before the very first catch, show how to take a good photo.
     val startCatch: () -> Unit = {
@@ -235,15 +243,17 @@ fun SpecidexApp() {
                     )
                 }
             }
-            is Screen.Identify -> IdentifyScreen(
+            is Screen.Identify -> key(s.uri) { IdentifyScreen( // a new photo starts afresh
                 uri = s.uri,
+                secondUri = s.second,
                 engine = engine,
                 store = store,
                 onBack = { screen = Screen.Home },
                 onRetake = openCamera,
+                onSecond = { takePhoto(s.uri) },
                 onTips = { screen = Screen.Tips(firstTime = false) },
                 onCaught = { screen = Screen.Card(it.id, true, tracking.remove(it.speciesId)) },
-            )
+            ) }
             is Screen.Card -> {
                 val c = store.catches.firstOrNull { it.id == s.catchId }
                 val e = engine
@@ -857,10 +867,12 @@ private fun SecretsScreen(store: CatchStore, onBack: () -> Unit, onOpen: (Catch)
 @Composable
 private fun IdentifyScreen(
     uri: Uri,
+    secondUri: Uri?,
     engine: Engine?,
     store: CatchStore,
     onBack: () -> Unit,
     onRetake: () -> Unit,
+    onSecond: () -> Unit,
     onTips: () -> Unit,
     onCaught: (Catch) -> Unit,
 ) {
@@ -870,7 +882,11 @@ private fun IdentifyScreen(
     var failed by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Identification?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var keptForLater by remember { mutableStateOf(false) }
+    var kept by remember { mutableStateOf<PendingPhoto?>(null) } // saved to Unidentified, until it's caught after all
+    var second by remember { mutableStateOf<Bitmap?>(null) }
+    var box by remember { mutableStateOf<RectF?>(null) }
+    var marking by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
 
     // Scan -> charge-up -> reveal. The scan animation runs while the model works (at least MIN_SCAN_MS).
     var phase by remember { mutableIntStateOf(0) } // 0 scan, 1 charge, 2 reveal
@@ -887,22 +903,36 @@ private fun IdentifyScreen(
     LaunchedEffect(result) {
         val res = result
         val b = bitmap
-        if (res != null && res.candidate == null && b != null && !keptForLater) {
-            withContext(Dispatchers.IO) { store.addPending(b) }
-            keptForLater = true
+        if (res != null && res.candidate == null && b != null && kept == null) {
+            kept = withContext(Dispatchers.IO) { store.addPending(b) }
         }
+    }
+    /** Scans again, now that a box or a second photo can help. */
+    fun scanAgain() {
+        result = null
+        phase = 0
+        minScanDone = false
+        skipped = false
+        attempt++
+    }
+    LaunchedEffect(secondUri) {
+        val u = secondUri ?: return@LaunchedEffect
+        val b = withContext(Dispatchers.IO) { runCatching { Images.load(context, u) }.getOrNull() } ?: return@LaunchedEffect
+        second = b
+        scanAgain()
     }
     LaunchedEffect(uri) {
         val b = withContext(Dispatchers.IO) { runCatching { Images.load(context, uri) }.getOrNull() }
         if (b == null) failed = true else bitmap = b
     }
-    LaunchedEffect(bitmap, engine) {
+    LaunchedEffect(bitmap, engine, attempt) {
         val b = bitmap ?: return@LaunchedEffect
         val e = engine ?: return@LaunchedEffect
         val country = hintCountry(context, e.db)
-        result = withContext(Dispatchers.Default) { e.classifier.identify(b, country) }
+        val views = listOfNotNull(View(b, box), second?.let { View(it) })
+        result = withContext(Dispatchers.Default) { e.classifier.identify(views, country) }
     }
-    LaunchedEffect(Unit) { delay(MIN_SCAN_MS); minScanDone = true }
+    LaunchedEffect(attempt) { delay(MIN_SCAN_MS); minScanDone = true }
     LaunchedEffect(phase) { while (phase == 0) { delay(750); line++ } }
     LaunchedEffect(r, minScanDone, skipped) {
         if (r == null || phase != 0 || !(minScanDone || skipped || noAnimations)) return@LaunchedEffect
@@ -947,6 +977,20 @@ private fun IdentifyScreen(
         indication = null,
     ) { if (phase == 0) skipped = true else if (phase == 1 && tier != RevealTier.SECRET) phase = 2 }
 
+    val toMark = bitmap
+    if (marking && toMark != null) {
+        BackHandler { marking = false }
+        MarkBox(toMark, box, onCancel = { marking = false }) {
+            box = it
+            marking = false
+            scanAgain()
+        }
+        return
+    }
+    val help = @Composable { quiet: Boolean ->
+        HelpButtons(quiet, marked = box != null, two = second != null, onMark = { marking = true }, onSecond = onSecond)
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopRow(onBack, "Identify")
         Column(
@@ -975,10 +1019,11 @@ private fun IdentifyScreen(
                     Spacer(Modifier.height(16.dp))
                     Text("🤔  Not sure what this is", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                     Text(
-                        "Get closer so the animal, bug or plant fills most of the photo, keep it in focus, and try again.",
+                        "Mark where it is, add a photo from another angle, or get closer and start over.",
                         color = Muted, modifier = Modifier.padding(vertical = 8.dp)
                     )
-                    if (keptForLater) {
+                    help(false)
+                    if (kept != null) {
                         Text(
                             "❔ Saved to Unidentified. After an app update you can open it there and tap Rescan.",
                             color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp,
@@ -1002,6 +1047,7 @@ private fun IdentifyScreen(
                             saving = true
                             scope.launch {
                                 val c = withContext(Dispatchers.IO) { store.add(photo, cand) }
+                                kept?.let { store.deletePending(it) }
                                 onCaught(c)
                             }
                         }
@@ -1010,17 +1056,18 @@ private fun IdentifyScreen(
                     if (!r.exact) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Couldn't tell the exact species. A closer, sharper photo can catch it properly.",
+                            "Couldn't tell the exact species. Marking it, a second photo or a closer one can catch it properly.",
                             color = Muted, fontSize = 13.sp,
                         )
                         Spacer(Modifier.height(8.dp))
+                        help(false)
                         RetakeButton(onRetake)
                         TextButton(
                             onClick = {
                                 val photo = bitmap ?: return@TextButton
                                 saving = true
                                 scope.launch {
-                                    withContext(Dispatchers.IO) { store.addPending(photo) }
+                                    if (kept == null) withContext(Dispatchers.IO) { store.addPending(photo) }
                                     onBack()
                                 }
                             },
@@ -1028,6 +1075,7 @@ private fun IdentifyScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Keep it in Unidentified instead") }
                     }
+                    if (r.exact && r.secret == null) help(true)
                     r.country?.takeIf { r.secret == null }?.let { code ->
                         Text(
                             "Country hint: ${flag(code)} ${countryName(code)}. Change it with the country menu on the home screen.",
@@ -1041,10 +1089,29 @@ private fun IdentifyScreen(
     }
 }
 
+/** Ways to help with a photo. [quiet] keeps them small, below an answer the app is sure of. */
+@Composable
+private fun HelpButtons(quiet: Boolean, marked: Boolean, two: Boolean, onMark: () -> Unit, onSecond: () -> Unit) {
+    val mark = if (marked) "Change the box" else "Mark it in the photo"
+    val add = if (two) "Replace the second photo" else "Add a second photo"
+    if (quiet) {
+        Text("Not right?", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onMark) { Text(mark) }
+            TextButton(onClick = onSecond) { Text(add) }
+        }
+        return
+    }
+    Button(onClick = onMark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(mark, fontWeight = FontWeight.Bold) }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onSecond, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(add) }
+    Spacer(Modifier.height(8.dp))
+}
+
 @Composable
 private fun RetakeButton(onRetake: () -> Unit) {
     OutlinedButton(onClick = onRetake, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
-        Text("📷  Take another photo")
+        Text("Start over with a new photo")
     }
 }
 
@@ -1162,6 +1229,38 @@ private fun PendingScreen(
     var result by remember { mutableStateOf<Identification?>(null) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var box by remember { mutableStateOf<RectF?>(null) }
+    var marking by remember { mutableStateOf(false) }
+
+    val rescan: () -> Unit = {
+        val e = engine
+        if (e != null) {
+            scanning = true
+            scope.launch {
+                val b = photo ?: withContext(Dispatchers.IO) { Images.decodeFile(p.photo, 1600) }
+                photo = b
+                result = if (b == null) Identification(null, false, emptyList())
+                else withContext(Dispatchers.Default) { e.classifier.identify(listOf(View(b, box)), hintCountry(context, e.db)) }
+                scanning = false
+            }
+        }
+    }
+    val mark: () -> Unit = {
+        scope.launch {
+            if (photo == null) photo = withContext(Dispatchers.IO) { Images.decodeFile(p.photo, 1600) }
+            marking = photo != null
+        }
+    }
+    val toMark = photo
+    if (marking && toMark != null) {
+        BackHandler { marking = false }
+        MarkBox(toMark, box, onCancel = { marking = false }) {
+            box = it
+            marking = false
+            rescan()
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopRow(onBack, "Unidentified") {
@@ -1187,23 +1286,13 @@ private fun PendingScreen(
                     Text("  Rescanning…", color = Muted)
                 }
                 r == null -> Button(
-                    onClick = {
-                        val e = engine ?: return@Button
-                        scanning = true
-                        scope.launch {
-                            val b = withContext(Dispatchers.IO) { Images.decodeFile(p.photo, 1600) }
-                            photo = b
-                            result = if (b == null) Identification(null, false, emptyList())
-                            else withContext(Dispatchers.Default) { e.classifier.identify(b, hintCountry(context, e.db)) }
-                            scanning = false
-                        }
-                    },
+                    onClick = rescan,
                     enabled = engine != null,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) { Text("🔄  Rescan", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 cand == null -> Text(
-                    "Still can't identify this one. It stays here for a future update.",
+                    "Still can't identify this one. Mark it in the photo to try again, or leave it here for a future update.",
                     color = Muted, modifier = Modifier.padding(vertical = 8.dp),
                 )
                 else -> {
@@ -1222,6 +1311,12 @@ private fun PendingScreen(
                         )
                     }
                 }
+            }
+            if (!scanning && engine != null && r?.secret == null) {
+                OutlinedButton(
+                    onClick = mark, shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(50.dp),
+                ) { Text(if (box == null) "Mark it in the photo" else "Change the box") }
             }
             Spacer(Modifier.height(24.dp))
         }

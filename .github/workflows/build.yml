@@ -37,9 +37,9 @@ jobs:
           BITS: int8
         run: |
           A=app/src/main/assets; mkdir -p $A/bioclip dl
-          gh release download models -D dl -p "${MODEL}_${BITS}.onnx" -p "${MODEL}_text_f16.bin" -p "${MODEL}_meta.json" -p species.json
+          gh release download models -D dl -p "${MODEL}_${BITS}.onnx" -p "${MODEL}_text_i8.bin" -p "${MODEL}_meta.json" -p species.json
           mv dl/${MODEL}_${BITS}.onnx $A/bioclip/visual_int8.onnx
-          mv dl/${MODEL}_text_f16.bin $A/bioclip/text_f16.bin
+          mv dl/${MODEL}_text_i8.bin $A/bioclip/text_i8.bin
           mv dl/${MODEL}_meta.json $A/bioclip/meta.json
           mv dl/species.json $A/species.json
           ls -la $A $A/bioclip

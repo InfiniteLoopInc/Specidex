@@ -100,7 +100,7 @@ enum class RevealTier(val chargeMs: Long, val sparks: Int) {
 }
 
 private val Gold = Color(0xFFFFB703)
-private val ScanGreen = Color(0xFF74C69D)
+internal val ScanGreen = Color(0xFF74C69D)
 private val SecretColors = listOf(Color(0xFFFF7EDB), Color(0xFF7DF9FF), Color(0xFFFFF3B0), Color(0xFFB36BFF))
 const val MIN_SCAN_MS = 1800L
 val SCAN_LINES = listOf("Counting legs…", "Checking wing patterns…", "Consulting the field guide…", "Comparing markings…")

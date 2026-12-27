@@ -6,9 +6,9 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import org.json.JSONObject
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
 import java.nio.channels.FileChannel
 import kotlin.math.exp
 
@@ -23,7 +23,8 @@ class BioClip private constructor(
     private val env: OrtEnvironment,
     private val session: OrtSession,
     private val ids: List<String>,
-    private val text: ShortBuffer, // ids.size x dim float16 values, read straight from the installed app
+    private val text: ByteBuffer, // ids.size x dim one-byte values, read straight from the installed app
+    private val scales: FloatArray, // what one step means in each row
     private val dim: Int,
     private val logitScale: Float,
     private val mean: FloatArray,
@@ -38,19 +39,16 @@ class BioClip private constructor(
     fun probabilities(crops: List<Bitmap>): FloatArray {
         val embeddings = crops.map { embed(it) }
         val logits = List(crops.size) { FloatArray(ids.size) }
-        val row = ShortArray(dim)
-        val values = FloatArray(dim)
-        val halves = HALVES
+        val row = ByteArray(dim)
         val rows = text.duplicate()
         rows.position(0)
         for (r in ids.indices) {
             rows.get(row)
-            for (k in 0 until dim) values[k] = halves[row[k].toInt() and 0xFFFF]
             for (c in embeddings.indices) {
                 val e = embeddings[c]
                 var dot = 0f
-                for (k in 0 until dim) dot += values[k] * e[k]
-                logits[c][r] = logitScale * dot
+                for (k in 0 until dim) dot += row[k] * e[k]
+                logits[c][r] = logitScale * scales[r] * dot
             }
         }
         val avg = FloatArray(ids.size)
@@ -99,13 +97,10 @@ class BioClip private constructor(
     companion object {
         private const val DIR = "bioclip"
 
-        /** Every float16 value as a float, so reading the descriptions is a simple lookup. */
-        private val HALVES by lazy { FloatArray(65536) { halfToFloat(it.toShort()) } }
-
         fun load(context: Context): BioClip? {
             val assets = context.assets
             val files = assets.list(DIR)?.toSet() ?: return null
-            if (!files.containsAll(listOf("visual_int8.onnx", "text_f16.bin", "meta.json"))) return null
+            if (!files.containsAll(listOf("visual_int8.onnx", "text_i8.bin", "meta.json"))) return null
 
             val meta = JSONObject(assets.open("$DIR/meta.json").bufferedReader().use { it.readText() })
             val idsJson = meta.getJSONArray("ids")
@@ -114,10 +109,13 @@ class BioClip private constructor(
             fun floats(key: String) = meta.getJSONArray(key).let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
 
             // Species descriptions stay in the installed file; only the parts being read take up memory.
-            val text = assets.openFd("$DIR/text_f16.bin").use { fd ->
+            // The file holds every row (one byte per number), then one scale per row (tools/grow_list.py compact).
+            val text = assets.openFd("$DIR/text_i8.bin").use { fd ->
                 fd.createInputStream().channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length)
-            }.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-            require(text.remaining() == ids.size * dim) { "BioCLIP text size mismatch" }
+            }.order(ByteOrder.LITTLE_ENDIAN)
+            require(text.remaining() == ids.size * (dim + 4)) { "BioCLIP text size mismatch" }
+            val scales = FloatArray(ids.size)
+            text.duplicate().order(ByteOrder.LITTLE_ENDIAN).apply { position(ids.size * dim) }.asFloatBuffer().get(scales)
 
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
@@ -126,7 +124,7 @@ class BioClip private constructor(
             }
             val session = ModelFile.open(context, env, "$DIR/visual_int8.onnx", opts)
             return BioClip(
-                env, session, ids, text, dim,
+                env, session, ids, text, scales, dim,
                 meta.getDouble("logit_scale").toFloat(), floats("mean"), floats("std"), meta.getInt("size"),
                 meta.optDouble("min_confidence", 0.5).toFloat(), meta.optDouble("min_lead", 1.6).toFloat(),
             )

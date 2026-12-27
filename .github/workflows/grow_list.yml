@@ -8,6 +8,9 @@ on:
       more:
         description: How many species to add
         default: "50000"
+      found_run:
+        description: Use the species found by this earlier run
+        default: ""
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ env:
 
 jobs:
   find:
+    if: inputs.found_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -32,6 +36,7 @@ jobs:
 
   look:
     needs: find
+    if: "!cancelled() && (needs.find.result == 'success' || inputs.found_run != '')"
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -44,13 +49,18 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -q numpy
       - uses: actions/download-artifact@v4
-        with: {name: grow-found, path: grow}
+        with: {name: grow-found, path: grow, run-id: "${{ inputs.found_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 0 && inputs.found_run != ''
+        with: {name: grow-found, path: grow/found.json, retention-days: 60}
+      - run: gh release download models -D grow -p species_list.json -p species.json
       - run: python tools/grow_list.py look ${{ matrix.shard }} 8
       - uses: actions/upload-artifact@v4
         with: {name: "grow-look-${{ matrix.shard }}", path: "grow/look-*.json", retention-days: 60}
 
   text:
     needs: look
+    if: "!cancelled() && needs.look.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -72,6 +82,7 @@ jobs:
 
   report:
     needs: text
+    if: "!cancelled() && needs.text.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:

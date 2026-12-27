@@ -13,7 +13,11 @@ See .github/workflows/grow_list.yml.
 """
 import json
 import os
+import re
 import sys
+import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -47,34 +51,114 @@ def find(more):
         say("Fewer than asked for")
 
 
+class Busy(Exception):
+    pass
+
+
+def ask(url, tries=9):
+    """The JSON answer; None if there is none (404 or empty). Waits when a server is busy, and never mistakes that for "none"."""
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": b.UA, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+            return json.loads(raw) if raw.strip() else None
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404):
+                return None
+            busy[e.code] += 1
+            wait = e.headers.get("Retry-After") or ""
+            time.sleep(min(120, int(wait)) if wait.isdigit() else min(60, 2 ** k))
+        except Exception:  # noqa: BLE001
+            busy["network"] += 1
+            time.sleep(min(60, 2 ** k))
+    raise Busy(url)
+
+
+busy = Counter()
+
+
+def sightings(key):
+    """Wild sightings, countries and conservation status, all from one request."""
+    d = ask(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
+            "&facet=country&country.facetLimit=300&facet=iucnRedListCategory")
+    counts = {x["field"]: x["counts"] for x in (d or {}).get("facets", [])}
+    status = max(counts.get("IUCN_RED_LIST_CATEGORY", []), key=lambda x: x["count"], default={"name": "NE"})["name"]
+    return {"occ": (d or {}).get("count") or 0, "iucn": status,
+            "countries": sorted(x["name"] for x in counts.get("COUNTRY", []) if x["count"] >= b.MIN_COUNTRY_RECORDS and len(x["name"]) == 2)}
+
+
+def wikipedia(names):
+    """First paragraph of each species' English Wikipedia page, 20 at a time: {name: (title, text, description)}."""
+    out = {}
+    for k in range(0, len(names), 20):
+        part = names[k:k + 20]
+        d = ask("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=extracts%7Cdescription%7Cpageprops&ppprop=disambiguation"
+                "&exintro=1&explaintext=1&exlimit=20&titles=" + b.q("|".join(part)))
+        d = (d or {}).get("query", {})
+        to = {x["from"]: x["to"] for w in ("normalized", "redirects") for x in d.get(w, [])}
+        pages = {p["title"]: p for p in d.get("pages", []) if not p.get("missing") and "pageprops" not in p}
+        for n in part:
+            t = n
+            for _ in range(3):
+                t = to.get(t, t)
+            if p := pages.get(t):
+                text = next((x.strip() for x in (p.get("extract") or "").split("\n") if len(x.strip()) > 40), "")
+                text = re.sub(r"\s*\([\s;,]*\)", "", text)
+                if text:
+                    out[n] = (t, text, p.get("description") or "")
+        time.sleep(0.5)
+    return out
+
+
 def look(shard, shards):
-    rows = json.loads((W / "found.json").read_text())[int(shard)::int(shards)]
+    shard, shards = int(shard), int(shards)
+    rows = json.loads((W / "found.json").read_text())[shard::shards]
+    pages = wikipedia([r[0] for r in rows])
+    say(f"{len(pages):,} of {len(rows):,} have a Wikipedia page")
+    page = {n: {"title": t, "extract": x, "description": d} for n, (t, x, d) in pages.items()}
+    b.wiki_summary = page.get
+    b.get_json = ask
+    asked = {}
+    b.sightings = lambda key: asked[key]["occ"] if key else None
+    b.gbif_iucn = lambda key: asked[key]["iucn"]
 
     def one(row):
         name, seen, common, group, kingdom = row
         m = b.gbif_match(name, kingdom) or {}
+        if m.get("key"):
+            asked[m["key"]] = sightings(m["key"])
         info = {k: m.get(k) for k in ("kingdom", "phylum", "class", "order", "family")}
         info |= {"common": common, "group": group or ext.OTHER_GROUPS.get(m.get("class"), "other"), "key": m.get("key"), "seen": seen,
-                 "countries": b.gbif_countries(m["key"]) if m.get("key") else None}
-        card = b.lookup_extra((name, info))[1]
-        return name, info, card | {"inat": seen}
+                 "countries": asked[m["key"]]["countries"] if m.get("key") else None}
+        return name, info, b.lookup_extra((name, info))[1] | {"inat": seen}
 
-    out = []
-    with ThreadPoolExecutor(8) as ex:
+    # Species of today's list with gaps from earlier busy servers
+    info, sp = json.loads((W / "species_list.json").read_text())["info"], json.loads((W / "species.json").read_text())["species"]
+    gaps = [i for i, e in sp.items() if info.get(i, {}).get("key") and (not e["occ"] or not e["iucn"] or not e.get("countries"))][shard::shards]
+    bare = [i for i, e in sp.items() if " is a member of the family " in e["summary"]][shard::shards]
+    with ThreadPoolExecutor(3) as ex:
+        out = []
         for k, r in enumerate(ex.map(one, rows)):
             out.append(r)
             if k % 500 == 0:
-                say(f"  {k:,}/{len(rows):,}")
+                say(f"  {k:,}/{len(rows):,}; busy: {dict(busy)}")
+        mended = dict(zip(gaps, ex.map(lambda i: sightings(info[i]["key"]), gaps)))
+    for i, (t, x, d) in wikipedia(bare).items():
+        if b.wiki_is_about(i, {"title": t, "extract": x, "description": d}):
+            mended.setdefault(i, {}).update(text=x, title=t)
     lost = sum(not r[1]["key"] for r in out)
-    say(f"{len(out):,} done, {lost} unknown to GBIF, {sum(not r[2]['occ'] for r in out)} without sightings, {sum(' is a member of the family ' in r[2]['summary'] for r in out)} without a Wikipedia text")
+    say(f"{len(out):,} done, {lost} unknown to GBIF, {sum(not r[2]['occ'] for r in out)} without sightings, {sum(not r[2]['countries'] for r in out)} without countries, "
+        f"{sum(' is a member of the family ' in r[2]['summary'] for r in out)} without a Wikipedia text; status {Counter(r[2]['iucn'] for r in out).most_common()}")
+    say(f"today's list: {len(gaps)} with gaps, now {sum(not mended[i]['occ'] for i in gaps)} without sightings; {sum('text' in m for m in mended.values())} of {len(bare)} texts found; busy: {dict(busy)}")
     if lost > len(out) * 0.1:
         sys.exit("Too many failed lookups")
-    (W / f"look-{shard}.json").write_text(json.dumps(out, ensure_ascii=False))
+    (W / f"look-{shard}.json").write_text(json.dumps({"new": out, "mended": mended}, ensure_ascii=False))
 
 
 def looked():
     order = {r[0]: k for k, r in enumerate(json.loads((W / "found.json").read_text()))}
-    out = [r for f in W.glob("look-*.json") for r in json.loads(f.read_text())]
+    out = [r for f in W.glob("look-*.json") for r in json.loads(f.read_text())["new"]]
     assert len(out) == len(order), f"{len(out)} of {len(order)} looked up"
     return sorted(out, key=lambda r: order[r[0]])
 
@@ -191,10 +275,26 @@ def pack():
         f.write(s.tobytes())
     (out / "bioclip-2.5_meta.json").write_text(json.dumps(meta | {"ids": ids}))
     listed = json.loads((W / "species_list.json").read_text())
-    (out / "species_list.json").write_text(json.dumps({"ids": listed["ids"] + [r[0] for r in new], "info": listed["info"] | {r[0]: r[1] for r in new}}, ensure_ascii=False))
     db = json.loads((W / "species.json").read_text())
     sp = db["species"]
     before = {i: x["rarity"] for i, x in sp.items()}
+    fixed = Counter()
+    for f in W.glob("look-*.json"):
+        for i, m in json.loads(f.read_text())["mended"].items():
+            e = sp[i]
+            for k in ("occ", "iucn", "countries"):
+                if not e.get(k) and m.get(k) and i not in b.WILD:
+                    e[k] = m[k]
+                    fixed[k] += 1
+                    if k == "countries":
+                        listed["info"][i]["countries"] = m[k]
+            if m.get("text"):
+                cut = m["text"][:700]
+                e["summary"] = m["text"] if len(m["text"]) <= 700 else cut[: cut.rfind(". ") + 1] or cut + "…"
+                if e["common"].lower() == i.lower() and m["title"].lower() != i.lower():
+                    e["common"] = re.sub(r"\\s*\\(.*\\)$", "", m["title"]).strip()
+                fixed["text"] += 1
+    say(f"gaps filled in today's list: {dict(fixed)}")
     for name, _, card in new:
         sp.setdefault(name, card)
     b.assign_rarity(sp, CUTS)
@@ -206,6 +306,7 @@ def pack():
     for i in ("Canis lupus", "Panthera uncia", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata"):
         if i in sp:
             say(f"    {sp[i]['common']}: {b.TIERS[before.get(i, 0)] if i in before else 'new'} -> {b.TIERS[sp[i]['rarity']]}")
+    (out / "species_list.json").write_text(json.dumps({"ids": listed["ids"] + [r[0] for r in new], "info": listed["info"] | {r[0]: r[1] for r in new}}, ensure_ascii=False))
     (out / "species.json").write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")))
 
 

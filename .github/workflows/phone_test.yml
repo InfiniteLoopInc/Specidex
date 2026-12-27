@@ -7,10 +7,14 @@ on:
     inputs:
       before:
         description: Version to update from (a commit or tag)
-        default: "build-48"
+        default: "build-50"
+      grown_run:
+        description: Grow species list run to take the new data from; empty for the published data
+        default: ""
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   test:
@@ -35,6 +39,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           df -h . ; free -g
+      - if: inputs.grown_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: grown, path: dl, run-id: "${{ inputs.grown_run }}", github-token: "${{ github.token }}"}
       - name: Models and data from the released app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,8 +51,9 @@ jobs:
           rm released.apk
           for d in . before; do cp -r x/assets/. $d/app/src/main/assets/; done
           # the new version gets the data that the next build will use
-          gh release download models -D dl -p bioclip-2.5_text_f16.bin -p bioclip-2.5_meta.json -p species.json
-          mv dl/bioclip-2.5_text_f16.bin app/src/main/assets/bioclip/text_f16.bin
+          [ -d dl ] || gh release download models -D dl -p bioclip-2.5_text_i8.bin -p bioclip-2.5_meta.json -p species.json
+          rm app/src/main/assets/bioclip/text_*.bin
+          mv dl/bioclip-2.5_text_i8.bin app/src/main/assets/bioclip/text_i8.bin
           mv dl/bioclip-2.5_meta.json app/src/main/assets/bioclip/meta.json
           mv dl/species.json app/src/main/assets/species.json
           rm -rf x

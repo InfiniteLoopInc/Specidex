@@ -7,7 +7,7 @@ on:
     inputs:
       before:
         description: Version to update from (a commit or tag)
-        default: "build-47"
+        default: "build-48"
 
 permissions:
   contents: read
@@ -43,6 +43,11 @@ jobs:
           mkdir x && unzip -q released.apk "assets/bioclip/*" "assets/secrets/*" assets/species.json -d x
           rm released.apk
           for d in . before; do cp -r x/assets/. $d/app/src/main/assets/; done
+          # the new version gets the data that the next build will use
+          gh release download models -D dl -p bioclip-2.5_text_f16.bin -p bioclip-2.5_meta.json -p species.json
+          mv dl/bioclip-2.5_text_f16.bin app/src/main/assets/bioclip/text_f16.bin
+          mv dl/bioclip-2.5_meta.json app/src/main/assets/bioclip/meta.json
+          mv dl/species.json app/src/main/assets/species.json
           rm -rf x
       - name: Build both versions for the virtual phone
         env:
@@ -53,11 +58,16 @@ jobs:
           rm -rf before
           VERSION_CODE=1001 gradle :app:assembleRelease --no-daemon -q && mv app/build/outputs/apk/release/app-release.apk new.apk
           rm -rf app/build; ls -la *.apk
-      - name: Test photo
+      - name: Test photos
         run: |
-          curl -sf "https://api.inaturalist.org/v1/observations?taxon_name=Coccinella%20septempunctata&quality_grade=research&photos=true&photo_license=cc0,cc-by&order_by=votes&per_page=1" \
-            | python3 -c "import json,sys; print(json.load(sys.stdin)['results'][0]['photos'][0]['url'].replace('square','large'))" | xargs curl -sfo photo.jpg
-          ls -la photo.jpg
+          photo() {
+            curl -sf "https://api.inaturalist.org/v1/observations?$1&photos=true&photo_license=cc0,cc-by&order_by=votes&per_page=1" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin)['results'][0]['photos'][0]['url'].replace('square','large'))" | xargs curl -sfo $2
+          }
+          photo "taxon_name=Coccinella%20septempunctata&quality_grade=research" photo.jpg
+          photo "taxon_id=47144&captive=true&d1=2026-07-01" dog.jpg
+          photo "taxon_name=Anas%20platyrhynchos%20domesticus&captive=true&d1=2026-07-01" duck.jpg
+          ls -la *.jpg
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

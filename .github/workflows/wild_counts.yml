@@ -1,0 +1,25 @@
+name: Wild counts
+
+# Run from the Actions tab. Only prints counts (tools/wild_counts.py); changes nothing.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy
+      - run: gh release download models -p species_list.json
+      - run: python tools/wild_counts.py
+      - uses: actions/upload-artifact@v4
+        with: {name: seen, path: seen.json, retention-days: 90}

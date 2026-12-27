@@ -84,14 +84,14 @@ def counts():
     a few hundred requests, where one per species gets blocked."""
     base = "https://api.gbif.org/v1/occurrence/search?limit=0&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT"
 
-    def species(where, step=20000):
+    def species(where, step=1000):  # 1,000 is the most GBIF gives at once
         out, start = {}, 0
         while True:
             d = ask(f"{base}&{where}&facet=speciesKey&facetLimit={step}&facetOffset={start}", timeout=300)
             rows = ((d or {}).get("facets") or [{}])[0].get("counts", [])
             out.update({x["name"]: x["count"] for x in rows})
             start += step
-            time.sleep(1)
+            time.sleep(0.3)
             if len(rows) < step:
                 return out
 
@@ -111,6 +111,9 @@ def counts():
             if c >= b.MIN_COUNTRY_RECORDS and len(place) == 2 and place != "ZZ":
                 seen.setdefault(key, []).append(place)
         say(f"  {k + 1} {place}: {n:,} sightings, {len(got):,} species; busy {dict(busy)}")
+    big = max(total, key=total.get)
+    say(f"most seen: {big} with {total[big]:,}; house sparrow {total.get('5231190', 0):,}")
+    assert len(total) > 200000, "too few species counted"
     (W / "counts.json").write_text(json.dumps({key: [c, status.get(key, "NE"), sorted(seen.get(key, []))] for key, c in total.items()}))
     say(f"{len(total):,} species counted")
 

@@ -51,7 +51,15 @@ jobs:
           rm released.apk
           for d in . before; do cp -r x/assets/. $d/app/src/main/assets/; done
           # the new version gets the data that the next build will use
-          [ -d dl ] || gh release download models -D dl -p bioclip-2.5_text_i8.bin -p bioclip-2.5_meta.json -p species.json
+          if [ ! -d dl ]; then
+            gh release download models -D dl -p "bioclip-2.5_text_*.bin" -p bioclip-2.5_meta.json -p species.json
+            pip install -q numpy
+            [ -f dl/bioclip-2.5_text_i8.bin ] || (cd tools && python3 -c "
+          import json, numpy as np, grow_list as g
+          d = json.load(open('../dl/bioclip-2.5_meta.json'))['dim']
+          q, s = g.compact(np.fromfile('../dl/bioclip-2.5_text_f16.bin', '<f2').reshape(-1, d).astype(np.float32))
+          open('../dl/bioclip-2.5_text_i8.bin', 'wb').write(q.tobytes() + s.tobytes())")
+          fi
           rm app/src/main/assets/bioclip/text_*.bin
           mv dl/bioclip-2.5_text_i8.bin app/src/main/assets/bioclip/text_i8.bin
           mv dl/bioclip-2.5_meta.json app/src/main/assets/bioclip/meta.json

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,7 +67,7 @@ fun MarkBox(bitmap: Bitmap, start: RectF?, onCancel: () -> Unit, onDone: (RectF)
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Mark it in the photo", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Mark it in the photo", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         Text(
             "Drag a box around the animal, bug or plant. Drag a corner to adjust it.",
             color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),

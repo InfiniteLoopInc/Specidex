@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Grow the app's species list from the published one, many machines at once. Doesn't change the app.
+
+  find <more>              the next most-seen species on iNaturalist                      -> grow/found.json
+  look <shard> <shards>    their family, countries, sightings, Wikipedia text              -> grow/look-<shard>.json
+  text <shard> <shards>    describe them with BioCLIP 2.5                                  -> grow/text-<shard>.npz
+  report                   score today's list and longer ones on the photos of the "Teach with photos" and
+                           "Insect photo trial" runs, also with compactly stored fingerprints -> grow/grow.md
+  pack                     the files for the "models" release                              -> grow/pack/
+
+Needs species_list.json (and for report and pack the other files) of the "models" release in grow/.
+See .github/workflows/grow_list.yml.
+"""
+import json
+import os
+import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_species_data as b  # noqa: E402
+import extend_list as ext  # noqa: E402
+
+W = Path(__file__).resolve().parent.parent / "grow"
+GONE = {"Canis familiaris"}  # in the list as Canis lupus familiaris
+STYLE = "taxonomic"  # as model_pack.TUNED["v2.5"]
+# With 100,000 species, most new ones are seldom seen: the Common, Uncommon and Rare cards of today keep their rating.
+CUTS = (0.05, 0.30, 0.72, 0.90)
+
+
+def say(x):
+    print(x, flush=True)
+
+
+def find(more):
+    listed = json.loads((W / "species_list.json").read_text())
+    ext.MIN_SEEN = 40
+    found = ext.candidates(b, set(listed["ids"]) | GONE)
+    names = sorted(found, key=lambda n: (-found[n][0], n))[: int(more)]
+    say(f"{len(found):,} more species with {ext.MIN_SEEN}+ verified sightings; taking {len(names):,}, the last with {found[names[-1]][0]}")
+    say(Counter(found[n][2] or "other" for n in names).most_common())
+    (W / "found.json").write_text(json.dumps([[n, *found[n]] for n in names], ensure_ascii=False))
+    if len(names) < int(more):
+        say("Fewer than asked for")
+
+
+def look(shard, shards):
+    rows = json.loads((W / "found.json").read_text())[int(shard)::int(shards)]
+
+    def one(row):
+        name, seen, common, group, kingdom = row
+        m = b.gbif_match(name, kingdom) or {}
+        info = {k: m.get(k) for k in ("kingdom", "phylum", "class", "order", "family")}
+        info |= {"common": common, "group": group or ext.OTHER_GROUPS.get(m.get("class"), "other"), "key": m.get("key"), "seen": seen,
+                 "countries": b.gbif_countries(m["key"]) if m.get("key") else None}
+        card = b.lookup_extra((name, info))[1]
+        return name, info, card | {"inat": seen}
+
+    out = []
+    with ThreadPoolExecutor(8) as ex:
+        for k, r in enumerate(ex.map(one, rows)):
+            out.append(r)
+            if k % 500 == 0:
+                say(f"  {k:,}/{len(rows):,}")
+    lost = sum(not r[1]["key"] for r in out)
+    say(f"{len(out):,} done, {lost} unknown to GBIF, {sum(not r[2]['occ'] for r in out)} without sightings, {sum(' is a member of the family ' in r[2]['summary'] for r in out)} without a Wikipedia text")
+    if lost > len(out) * 0.1:
+        sys.exit("Too many failed lookups")
+    (W / f"look-{shard}.json").write_text(json.dumps(out, ensure_ascii=False))
+
+
+def looked():
+    order = {r[0]: k for k, r in enumerate(json.loads((W / "found.json").read_text()))}
+    out = [r for f in W.glob("look-*.json") for r in json.loads(f.read_text())]
+    assert len(out) == len(order), f"{len(out)} of {len(order)} looked up"
+    return sorted(out, key=lambda r: order[r[0]])
+
+
+def text(shard, shards):
+    import compare_models as c
+    from bioclip_export import prompts
+    rows = [prompts(n, i)[STYLE] for n, i, _ in looked()[int(shard)::int(shards)]]
+    say(rows[:2])
+    torch, m, _, tok = c.load("v2.5")
+    out = []
+    with torch.no_grad():
+        for k in range(0, len(rows), 256):
+            t = m.encode_text(tok(rows[k:k + 256]))
+            out.append((t / t.norm(dim=-1, keepdim=True)).numpy().astype(np.float16))
+            if k % 1024 == 0:
+                say(f"  {k:,}/{len(rows):,}")
+    np.savez(W / f"text-{shard}.npz", shards=int(shards), text=np.concatenate(out))
+
+
+def everything():
+    """Names and fingerprints of today's list, the new species, and "not a living thing", in that order."""
+    meta = json.loads((W / "bioclip-2.5_meta.json").read_text())
+    now = np.fromfile(W / "bioclip-2.5_text_f16.bin", "<f2").reshape(-1, meta["dim"]).astype(np.float32)
+    n = sum(not i.startswith("_none:") for i in meta["ids"])
+    new = looked()
+    more = np.zeros((len(new), meta["dim"]), np.float32)
+    parts = {int(f.stem.split("-")[1]): np.load(f) for f in W.glob("text-*.npz")}
+    step = int(next(iter(parts.values()))["shards"])
+    assert len(parts) == step
+    for k, p in parts.items():
+        more[k::step] = p["text"]
+    assert np.allclose(np.linalg.norm(more, axis=1), 1, atol=0.01)
+    return meta, n, new, meta["ids"][:n] + [r[0] for r in new] + meta["ids"][n:], np.concatenate([now[:n], more, now[n:]])
+
+
+def compact(mat):
+    """One byte per number, with one scale per species."""
+    scale = np.abs(mat).max(axis=1) / 127
+    return np.round(mat / scale[:, None]).astype(np.int8), scale.astype("<f4")
+
+
+def report():
+    import photo_teach as full
+    meta, n, new, ids, mat = everything()
+    info = json.loads((W / "species_list.json").read_text())["info"] | {r[0]: r[1] for r in new}
+    tests, img, share = [], [], None
+    for folder in ("old", "teach"):
+        plan = json.loads((W / folder / "plan.json").read_text())
+        _, _, t, e = full.load(W / folder, plan)
+        tests += t
+        img.append(e)
+        share = plan.get("share") or share
+    img = np.concatenate(img)
+    listed = set(ids)
+    fresh = {r[0]: k for k, r in enumerate(new)}
+    for t in tests:
+        t.setdefault("group", "insect")
+        if "answers" not in t:
+            t["answers"] = [t["answer"]] if t["answer"] else []
+        if not t["answers"] and t["species"] in listed:
+            t["answers"] = [t["species"]]
+        t["rank"] = min((fresh.get(a, -1) for a in t["answers"]), default=None)  # -1: in today's list; None: in no list
+
+    def kin(i):
+        return i if i.startswith("Canis lupus") else " ".join(i.split()[:2])
+    full.kin = kin
+    q, s = compact(mat)
+    lists = {f"Today ({n:,})": (0, mat), "+20,000": (min(20000, len(new)), mat), f"+{len(new):,}": (len(new), mat), f"+{len(new):,}, stored compactly": (len(new), q * s[:, None])}
+    results = {}
+    for name, (extra, m) in lists.items():
+        rows = np.r_[np.arange(n + extra), np.arange(n + len(new), len(ids))]
+        names = [ids[i] for i in rows]
+        full.G.clear()
+        full.G.update(img=img, tests=tests, names=names, info=info, real=np.array([not i.startswith("_none:") for i in names]), scale=meta["logit_scale"],
+                      text=m[rows], ways={}, lead=meta["min_lead"], masks={}, merge=True)
+        results[name] = full.run([(None, 0, 1.0, [meta["min_confidence"]])])[0]
+
+    def rate(a, ks):
+        x = [r for k in ks for r in a[k]]
+        return np.array([100 * np.mean([r[0] == w for r in x]) for w in ("right", "group", "unsure", "wrong")])
+
+    cell = lambda r: f"{r[0]:.1f} / {r[1]:.1f} / {r[2]:.1f} / {r[3]:.1f}"  # noqa: E731
+    L = ["## A longer species list: exact / right group / not sure / wrong, in %", "", f"{len(tests):,} photos taken since July 2026.", "",
+         "| Photos | | " + " | ".join(lists) + " |", "|---|---|" + "---|" * len(lists)]
+    groups = ["insect", *full.TESTS]
+    for st in ("everyday", "each"):
+        by = {g: [k for k, t in enumerate(tests) if t["set"] == st and t["group"] == g] for g in groups}
+        if st == "everyday":
+            total = sum(share[g] for g in groups)
+            L.append("| **everyday, mixed as in real life** | | " + " | ".join(f"**{cell(sum(share[g] / total * rate(a, by[g]) for g in groups))}**" for a in results.values()) + " |")
+        L += [f"| {st}: {g} | {len(ks)} | " + " | ".join(cell(rate(a, ks)) for a in results.values()) + " |" for g, ks in by.items()]
+    for title, f in (("species already in the list", lambda r: r == -1), ("among the first 20,000 new ones", lambda r: r is not None and 0 <= r < 20000),
+                     ("among the last 30,000 new ones", lambda r: r is not None and r >= 20000), ("still not in the list", lambda r: r is None)):
+        ks = [k for k, t in enumerate(tests) if t["set"] == "everyday" and f(t["rank"])]
+        if ks:
+            L.append(f"| everyday, {title} | {len(ks)} | " + " | ".join(cell(rate(a, ks)) for a in results.values()) + " |")
+    ks = [k for k, t in enumerate(tests) if t["set"] == "pets"]
+    L.append(f"| pets | {len(ks)} | " + " | ".join(cell(rate(a, ks)) for a in results.values()) + " |")
+    a, z = list(results.values())[2:4]
+    L += ["", f"Compact storage gives the same answer {100 * np.mean([x[3] == y[3] for p, r in zip(a, z) for x, y in zip(p, r)]):.2f}% of the time."]
+    md = "\n".join(L) + "\n"
+    (W / "grow.md").write_text(md)
+    say(md)
+
+
+def pack():
+    out = W / "pack"
+    out.mkdir(exist_ok=True)
+    meta, n, new, ids, mat = everything()
+    q, s = compact(mat)
+    with open(out / "bioclip-2.5_text_i8.bin", "wb") as f:  # all rows, then their scales
+        f.write(q.tobytes())
+        f.write(s.tobytes())
+    (out / "bioclip-2.5_meta.json").write_text(json.dumps(meta | {"ids": ids}))
+    listed = json.loads((W / "species_list.json").read_text())
+    (out / "species_list.json").write_text(json.dumps({"ids": listed["ids"] + [r[0] for r in new], "info": listed["info"] | {r[0]: r[1] for r in new}}, ensure_ascii=False))
+    db = json.loads((W / "species.json").read_text())
+    sp = db["species"]
+    before = {i: x["rarity"] for i, x in sp.items()}
+    for name, _, card in new:
+        sp.setdefault(name, card)
+    b.assign_rarity(sp, CUTS)
+    now, old = Counter((before[i], sp[i]["rarity"]) for i in before), Counter(sp[i]["rarity"] for i in sp)
+    say(f"{len(sp):,} species. All: {[(b.TIERS[t], old[t]) for t in range(5)]}")
+    for t in range(5):
+        say(f"  was {b.TIERS[t]}: " + ", ".join(f"{b.TIERS[u]} {now[t, u]}" for u in range(5) if now[t, u]))
+    say(f"  new ones: {Counter(b.TIERS[sp[r[0]]['rarity']] for r in new)}")
+    for i in ("Canis lupus", "Panthera uncia", "Hirundo rustica", "Lucanus cervus", "Upupa epops", "Amanita phalloides", "Vulpes ferrilata"):
+        if i in sp:
+            say(f"    {sp[i]['common']}: {b.TIERS[before.get(i, 0)] if i in before else 'new'} -> {b.TIERS[sp[i]['rarity']]}")
+    (out / "species.json").write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    W.mkdir(exist_ok=True)
+    stage, *rest = sys.argv[1:]
+    {"find": find, "look": look, "text": text, "report": report, "pack": pack}[stage](*rest)

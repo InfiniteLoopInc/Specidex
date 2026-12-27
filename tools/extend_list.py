@@ -63,6 +63,16 @@ def candidates(b, have):
                 break
         before = len(out)
         full = [o for o in orders if ask(f"taxon_id={o}", group, kingdom)]
+        for o in full:  # more than 10,000 answers in one order: family by family
+            for page in range(1, 6):
+                d = b.get_json(f"{api}/taxa?taxon_id={o}&rank=family&is_active=true&per_page=200&page={page}")
+                time.sleep(1.0)
+                rows = (d or {}).get("results", [])
+                for t in rows:
+                    if (t.get("observations_count") or 0) >= MIN_SEEN:
+                        ask(f"taxon_id={t['id']}", group, kingdom)
+                if len(rows) < 200:
+                    break
         print(f"  {iconic}: {len(orders)} orders, {len(out) - before} more species, {len(full)} orders hit the limit", flush=True)
     return out
 

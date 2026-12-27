@@ -35,7 +35,24 @@ DOMESTIC = {
     "Ovis aries", "Equus caballus", "Sus scrofa domesticus", "Oryctolagus cuniculus",
     "Cavia porcellus", "Mesocricetus auratus", "Carassius auratus", "Apis mellifera",
     "Columba livia",
+    # farm and pet forms that GBIF hardly counts apart from their wild species
+    "Anas platyrhynchos domesticus", "Anser anser domesticus", "Anser cygnoides domesticus",
+    "Cairina moschata domestica", "Columba livia domestica",
 }
+# Subspecies that are rated on their own sightings; other regional races are as rare as their species.
+OWN_RARITY = {"Canis lupus dingo", "Anas platyrhynchos diazi"}
+# GBIF counts farm and pet forms as their wild species: wild name -> (farm or pet name, countries where wild ones live).
+WILD = {
+    "Canis lupus": ("Canis lupus familiaris", "AE AF AL AM AT AZ BA BE BG BT BY CA CH CN CZ DE DK EE ES FI FR GE GL GR HR HU IL IN IQ IR IT JO KG KP KZ LB LT LU LV MD ME MK MN MX "
+                    "NL NO NP OM PK PL PT RO RS RU SA SE SI SK SY TJ TM TR UA US UZ XK YE"),
+    "Gallus gallus": ("Gallus gallus domesticus", "BD BN BT CN ID IN KH LA MM MY NP PH PK SG TH TL VN"),
+    "Cairina moschata": ("Cairina moschata domestica", "AR BO BR BZ CO CR EC GF GT GY HN MX NI PA PE PY SR SV TT UY VE"),
+    "Anser cygnoides": ("Anser cygnoides domesticus", "CN JP KP KR KZ MN RU TW"),
+    "Anas platyrhynchos": ("Anas platyrhynchos domesticus", ""), "Anser anser": ("Anser anser domesticus", ""),
+    "Columba livia": ("Columba livia domestica", ""), "Sus scrofa": ("Sus scrofa domesticus", ""),
+}
+# GBIF has only 49 dingoes, as most are filed under dogs; this is iNaturalist's verified count (December 2026).
+DINGO = ("Canis lupus dingo", 3846)
 # Species that live with people and are everywhere, but that almost nobody bothers
 # to record, so their record counts would wrongly make them look rare.
 HOUSEHOLD = {
@@ -418,6 +435,32 @@ def assign_rarity(species, cuts=(0.04, 0.12, 0.30, 0.60)):
         if sid in DOMESTIC or sid in HOUSEHOLD:
             tier = 0
         s["rarity"] = tier
+    # Sightings are mostly recorded for the species, not the race, so races would all look rare.
+    for sid, s in species.items():
+        parent = species.get(" ".join(sid.split()[:2]))
+        if len(sid.split()) == 3 and s.get("rank") != "SPECIES" and parent and sid not in DOMESTIC and sid not in OWN_RARITY:
+            s["rarity"] = parent["rarity"]
+
+
+def by_country(name):
+    key = (gbif_match(name) or {}).get("key")
+    d = get_json(f"https://api.gbif.org/v1/occurrence/search?taxonKey={key}&limit=0&facet=country"
+                 "&facetLimit=300&basisOfRecord=HUMAN_OBSERVATION&occurrenceStatus=PRESENT") if key else None
+    if not d:
+        sys.exit(f"GBIF didn't answer for {name}")
+    return {c["name"]: c["count"] for c in (d.get("facets") or [{}])[0].get("counts", [])}
+
+
+def wild_only(species):
+    """Leaves farm and pet forms out of their wild species' sightings and countries."""
+    for wild, (tame, native) in WILD.items():
+        if wild in species:
+            all_, pets = by_country(wild), by_country(tame)
+            left = {c: n - pets.get(c, 0) for c, n in all_.items() if not native or c in native.split()}
+            species[wild]["occ"] = sum(n for n in left.values() if n > 0)
+            species[wild]["countries"] = sorted(c for c, n in left.items() if n >= MIN_COUNTRY_RECORDS and len(c) == 2)
+    if DINGO[0] in species:
+        species[DINGO[0]]["occ"] = DINGO[1]
 
 
 # ---------------------------------------------------------------- the longer list
@@ -479,6 +522,7 @@ def add_longer_list(species, plan):
         v = sightings(info[sid].get("key")) if sid in info else None
         s["occ"] = v or s["occ"]
     species.update(new)
+    wild_only(species)
     assign_rarity(species, LONG_CUTS)
     moves = [species[sid]["rarity"] - r for sid, r in before.items()]
     print(f"  original species: {moves.count(0)} keep their rarity, {sum(m < 0 for m in moves)} become more common, {sum(m > 0 for m in moves)} rarer")
@@ -575,6 +619,21 @@ def main():
     if len(species) < 100:
         print("Too few species; something went wrong.")
         sys.exit(1)
+
+
+def rerate(path):
+    """Applies the rarity rules to finished card data, without looking every species up again."""
+    db = json.loads(Path(path).read_text())
+    species = db["species"]
+    before = {i: (s["rarity"], s["occ"], len(s.get("countries") or [])) for i, s in species.items()}
+    wild_only(species)
+    assign_rarity(species, LONG_CUTS)
+    changed = [i for i in species if species[i]["rarity"] != before[i][0]]
+    print(f"{len(changed)} species change rarity")
+    for i in dict.fromkeys([*WILD, *changed]):
+        s, (r, occ, n) = species[i], before[i]
+        print(f"  {i} ({s['common']}): {TIERS[r]} -> {TIERS[s['rarity']]}; {occ} -> {s['occ']} sightings; {n} -> {len(s.get('countries') or [])} countries")
+    Path(path).write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")))
 
 
 if __name__ == "__main__":

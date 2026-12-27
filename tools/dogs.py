@@ -253,7 +253,7 @@ def report():
         start = text[state["row"]]
         x = np.concatenate([flat(p), flat(q), background, *([flat(wild)] if len(wild) else [])])
         y = np.r_[np.ones(3 * len(p)), np.zeros(3 * len(q) + len(background) + 3 * len(wild))]
-        weight = np.r_[np.full(3 * len(p), lift / (3 * len(p))), np.full(3 * len(q), 0.5 / (3 * len(q))), np.full(len(background), 0.5 / len(background)), np.full(3 * len(wild), much / max(1, 3 * len(wild)))]
+        weight = np.r_[np.full(3 * len(p), lift / (3 * len(p))), np.full(3 * len(q), 1.5 / (3 * len(q))), np.full(len(background), 0.5 / len(background)), np.full(3 * len(wild), much / max(1, 3 * len(wild)))]
         base = rest(x)
 
         def loss(v):
@@ -268,14 +268,14 @@ def report():
     cut_p, cut_n = len(pos) // 4, len(near) // 4
     best = None
     held = lambda v, k: 1 / (1 + np.exp(np.clip(rest(flat(k)) - scale * (flat(k) @ v), -50, 50)))  # noqa: E731
-    for keep in (0.001, 0.003, 0.01, 0.03):
-        for lift in (0.15, 0.3, 0.6):
+    for keep in (0.001, 0.003, 0.01):
+        for lift in (0.07, 0.15, 0.3, 0.6):
             v = learn(pos[cut_p:], near[cut_n:], keep, lift)
             a, b = held(v, pos[:cut_p]).reshape(-1, 3).mean(axis=1), held(v, near[:cut_n]).reshape(-1, 3).mean(axis=1)
             found, false = np.mean(a >= 0.5), np.mean(b >= 0.5)
             pt.say(f"  keep {keep}, lift {lift}: {100 * found:.1f}% of dogs found, {100 * false:.1f}% of relatives and cats called dogs")
-            if best is None or found - 5 * false > best[0]:
-                best = (found - 5 * false, keep, lift)
+            if best is None or found - 10 * false > best[0]:
+                best = (found - 10 * false, keep, lift)
     v = learn(pos, near, *best[1:]).astype("<f2").astype(np.float32)
     calls = held(v, near).reshape(-1, 3).mean(axis=1) >= 0.5
     pt.say(f"still called dogs while learning: {Counter(jobs[k]['kind'] for k, x in zip(near, calls) if x).most_common(8)}")
@@ -293,13 +293,13 @@ def report():
         cp, cw, cq = len(p) // 4, len(w) // 4, len(q) // 4
         score = lambda v, k: held(v, k).reshape(-1, 3).mean(axis=1) >= 0.5  # noqa: E731
         best = None
-        for lift in (0.2, 0.5, 1.0):
-            for much in (0.2, 0.6):
+        for lift in (0.05, 0.1, 0.2, 0.5):
+            for much in (0.1, 0.3):
                 x = learn(p[cp:], q[cq:], 0.003, lift, w[cw:], much)
                 a, b, o = (np.mean(score(x, k)) for k in (p[:cp], w[:cw], q[:cq]))
                 pt.say(f"  {tame_form}, lift {lift}, against wild {much}: {100 * a:.0f}% found, {100 * b:.0f}% of wild ones and {100 * o:.1f}% of others called it")
-                if best is None or a - b - 5 * o > best[0]:
-                    best = (a - b - 5 * o, lift, much)
+                if best is None or a - b - 25 * o > best[0]:
+                    best = (a - b - 25 * o, lift, much)
         taught[state["row"]] = learn(p, q, 0.003, best[1], w, best[2]).astype("<f2")
         pt.say(f"  chose {best[1:]}, from {len(p)} tame and {len(w)} wild")
     stay = np.arange(len(ids)) != second
@@ -356,6 +356,11 @@ def report():
     for name, a in results.items():
         x = [(t["species"], r[2]) for k, t in enumerate(tests) if not {DOG, SECOND} & set(t["answers"]) for r in a[k] if r[3] in (DOG, SECOND)]
         L.append(f"- {name}: {len(x)} of {2 * sum(not {DOG, SECOND} & set(t['answers']) for t in tests):,}: {Counter(x).most_common(12)}")
+    L += ["", "New wrong answers (right, a group or unsure today; wrong now), most common:", ""]
+    x = Counter((t["species"], q[3]) for k, t in enumerate(tests) for p, q in zip(results["Today"][k], results["Both"][k]) if q[0] == "wrong" != p[0])
+    L += [f"- {a} called {b}: {m}" for (a, b), m in x.most_common(25)]
+    x = Counter(t["species"] for k, t in enumerate(tests) for p, q in zip(results["Today"][k], results["Both"][k]) if p[0] == "right" != q[0])
+    L.append(f"- no longer exact: {x.most_common(12)}")
     L += ["", "Dog breeds never used for teaching (exact, today -> both), and what the others are called:", ""]
     for b in sorted({t["kind"] for t in tests if t["set"] == "dogs" and t["group"] == f"Oxford: {DOG}"}):
         ks = [k for k, t in enumerate(tests) if t.get("kind") == b]

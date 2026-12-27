@@ -1,0 +1,68 @@
+name: Second photo and box test
+
+# Run from the Actions tab. Measures how best to use a second photo and a box drawn around the animal
+# (tools/views_test.py). The app isn't changed.
+on:
+  workflow_dispatch:
+    inputs:
+      from_run:
+        description: Only redo the scores, with the results of this earlier run
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  pick:
+    if: inputs.from_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy reverse_geocoder && mkdir views && gh release download models -D views -p species_list.json
+      - run: python tools/views_test.py pick
+      - uses: actions/upload-artifact@v4
+        with: {name: views-plan, path: views/plan.json, retention-days: 60}
+
+  embed:
+    needs: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy pillow onnxruntime transformers
+      - uses: actions/download-artifact@v4
+        with: {name: views-plan, path: views}
+      - run: gh release download models -D views -p bioclip-2.5_int8.onnx
+      - run: python tools/views_test.py embed ${{ matrix.shard }} 10
+      - uses: actions/upload-artifact@v4
+        with: {name: "views-emb-${{ matrix.shard }}", path: "views/emb-*.npz", retention-days: 60}
+
+  report:
+    needs: embed
+    if: "!cancelled() && (needs.embed.result == 'success' || inputs.from_run != '')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy
+      - uses: actions/download-artifact@v4
+        with: {pattern: "views-*", merge-multiple: true, path: views, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: gh release download models -D views -p species_list.json -p bioclip-2.5_meta.json -p bioclip-2.5_text_f16.bin
+      - run: python tools/views_test.py report

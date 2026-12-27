@@ -134,11 +134,16 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             if (sp != null) return Identification(Candidate(sp, null, score), true, emptyList(), secret = key)
         }
         val ranked = rank(views, Mode.AUTO, country)
-        val found = identifySpecies(ranked)
+        val sure = when {
+            views.size > 1 -> maxOf(minConfidence, SURE_WITH_TWO)
+            first.box != null -> maxOf(minConfidence, SURE_WITH_BOX)
+            else -> minConfidence
+        }
+        val found = identifySpecies(ranked, sure)
         return found.copy(country = country)
     }
 
-    private fun identifySpecies(ranked: List<Candidate>): Identification {
+    private fun identifySpecies(ranked: List<Candidate>, sure: Float): Identification {
         if (ranked.isEmpty()) return Identification(null, false, emptyList())
 
         // Only species-level labels can be an exact answer. Broad labels from the general
@@ -148,7 +153,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         if (top != null) {
             val rival = ranked.filter { it !== top && !(!isSpecies(it.species) && it.species.order == top.species.order) }
                 .maxOfOrNull { it.score } ?: 0f
-            if (top.score >= minConfidence && top.score >= rival * minLead) {
+            if (top.score >= sure && top.score >= rival * minLead) {
                 return Identification(top, true, ranked.filter { it !== top })
             }
         }
@@ -165,7 +170,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             val sums = HashMap<String, Float>()
             for (c in ranked) key(c.species)?.let { sums[it] = (sums[it] ?: 0f) + c.score }
             val (taxon, sum) = sums.maxByOrNull { it.value } ?: continue
-            if (sum >= minConfidence) {
+            if (sum >= sure) {
                 val example = ranked.first { key(it.species) == taxon }.species
                 // If the general model named this group itself, use its name ("Pelican").
                 val label = ranked.firstOrNull { !isSpecies(it.species) && it.species.sci == taxon }?.species?.common
@@ -383,9 +388,12 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         }
 
         private val ZOOMS = listOf(1.0f, 0.7f, 0.45f)
-        /** Around a marked box, and how strongly several photos must agree: measured by tools/views_test.py. */
-        private val MARGINS = listOf(1.0f, 1.25f, 1.6f)
+        // Measured by tools/views_test.py: some background around a marked box helps, and with a box or a
+        // second photo the scores run higher, so the app has to be surer before it names a species.
+        private val MARGINS = listOf(1.25f, 1.6f, 2.2f)
         private const val TOGETHER = 0.75
+        private const val SURE_WITH_BOX = 0.6f
+        private const val SURE_WITH_TWO = 0.7f
         private const val OTHER_COUNTRY_WEIGHT = 0.1f
 
         private fun mapAsset(context: Context, path: String): MappedByteBuffer {

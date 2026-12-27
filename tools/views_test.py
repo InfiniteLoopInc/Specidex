@@ -120,12 +120,16 @@ def report():
     names = meta["ids"]
     full.kin = lambda i: i if i.startswith("Canis lupus") else " ".join(i.split()[:2])
     a, b, box = [0, 1, 2], [3, 4, 5], {f: 6 + k for k, f in enumerate(FRAMES)}
-    ways = {"one photo (today)": ("mean", [a]), "second photo alone": ("mean", [b]), "two photos, averaged": ("mean", [a, b]), "two photos, multiplied": ("times", [a, b]),
-            "two photos, half multiplied": ("half", [a, b])}
-    for fs in ([1.0], [1.25], [1.6], [0.8, 1.0, 1.25], [1.0, 1.25, 1.6], [1.0, 1.6, 2.2], [1.25, 1.6, 2.2], [1.0, 1.6, 3.0], [1.6, 2.2, 3.0]):
-        ways[f"box {fs}"] = ("mean", [[box[f] for f in fs]])
-    fs = [box[f] for f in (1.0, 1.25, 1.6)]
-    ways |= {"box and second photo, averaged": ("mean", [fs, b]), "box and second photo, multiplied": ("times", [fs, b]), "box and second photo, half multiplied": ("half", [fs, b])}
+    wide, mid = [box[f] for f in (1.6, 2.2, 3.0)], [box[f] for f in (1.25, 1.6, 2.2, 3.0)]
+    base = meta["min_confidence"]
+    ways = {"one photo (today)": (1, [a], base)}
+    for conf in (base, 0.6):
+        ways |= {f"box, wide, sure from {conf}": (1, [wide], conf), f"box, four sizes, sure from {conf}": (1, [mid], conf),
+                 f"box and whole photo averaged, sure from {conf}": (1, [wide + a], conf)}
+    for title, sets in (("two photos", [a, b]), ("box and second photo", [wide, b])):
+        for power in (0.5, 0.6, 0.75, 1.0):
+            for conf in (base, 0.6, 0.7, 0.8):
+                ways[f"{title}, power {power}, sure from {conf}"] = (power, sets, conf)
     masks, res = {}, {w: [] for w in ways}
     for i, e in zip(idx, emb):
         p = plan[i]
@@ -136,16 +140,16 @@ def report():
         pr = np.exp(lg - lg.max(axis=1, keepdims=True))
         pr /= pr.sum(axis=1, keepdims=True)
         t = info[p["species"]]
-        for w, (how, sets) in ways.items():
+        for w, (power, sets, conf) in ways.items():
             parts = [pr[s].mean(axis=0) for s in sets]
-            v0 = np.mean(parts, axis=0) if how == "mean" else np.prod([(x + 1e-6) ** (1.0 if how == "times" else 0.75) for x in parts], axis=0)
+            v0 = parts[0] if len(parts) == 1 else np.prod([(x + 1e-6) ** power for x in parts], axis=0)
             for hint in (0, 1):
                 v = v0 * masks[country] if hint else v0
                 v = v / v.sum()
                 top = np.argsort(-v)[:30]
                 best = [(names[k], float(v[k])) for k in top if not names[k].startswith("_none:")]
                 best = full.merged([(n, s) for n, s in best if s >= best[0][1] * c.CUTOFF][:6])
-                what, ans = c.decide(best, info, meta["min_confidence"], meta["min_lead"])
+                what, ans = c.decide(best, info, conf, meta["min_lead"])
                 if what == "exact":
                     r = "right" if full.kin(ans) == full.kin(p["species"]) else "wrong"
                 elif what == "group":

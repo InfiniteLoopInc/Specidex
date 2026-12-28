@@ -84,7 +84,7 @@ jobs:
           photo "taxon_id=47144&captive=true&d1=2026-07-01" dog.jpg
           photo "taxon_name=Anas%20platyrhynchos%20domesticus&captive=true&d1=2026-07-01" duck.jpg
           photo "taxon_name=Vipera%20aspis&quality_grade=research" viper.jpg
-          photo "taxon_name=Steatoda%20grossa&quality_grade=research" widow.jpg
+          photo "taxon_name=Steatoda%20grossa&quality_grade=research&term_id=1&term_value_id=2" widow.jpg
           photo "taxon_name=Natrix%20helvetica&quality_grade=research" grass.jpg
           photo "taxon_name=Amanita%20muscaria&quality_grade=research" agaric.jpg
           ls -la *.jpg

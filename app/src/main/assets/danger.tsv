@@ -16,7 +16,6 @@ reptile	Eunectes murinus	D	squeeze
 reptile	Python	C	squeeze
 reptile	Eunectes	C	squeeze
 reptile	Malayopython	C	squeeze
-reptile	Simalia	C	squeeze
 reptile	Boidae	G	
 reptile	Pythonidae	G	
 reptile	Typhlopidae	G	
@@ -86,10 +85,7 @@ reptile	Trimorphodon	C	mild
 reptile	Psammophis	C	mild
 reptile	Tachymenis	C	mild
 reptile	Clelia	C	mild
-reptile	Macroprotodon	C	mild
-reptile	Thamnodynastes	C	mild
 reptile	Chrysopelea	C	mild
-reptile	Erythrolamprus	C	mild
 reptile	Alsophis	C	mild
 reptile	Borikenophis	C	mild
 arachnid	Latrodectus	D	venom
@@ -157,8 +153,6 @@ insect	Scoliidae	C	sting
 insect	Megachilidae	C	sting
 insect	Halictidae	C	sting
 insect	Andrenidae	C	sting
-insect	Colletidae	C	sting
-insect	Melittidae	C	sting
 insect	Solenopsis	C	sting
 insect	Paraponera	C	sting
 insect	Myrmecia	C	sting
@@ -177,8 +171,6 @@ insect	Hylesia	C	hairs
 insect	Hemileuca	C	hairs
 insect	Lymantria	C	hairs
 insect	Euproctis	C	hairs
-insect	Orgyia	C	hairs
-insect	Leucoma	C	hairs
 insect	Meloidae	C	skin
 insect	Paederus	C	skin
 insect	Anisomorpha	C	spray
@@ -231,12 +223,12 @@ insect	Anthela	C	hairs
 insect	Dirphia	C	hairs
 insect	Brachyponera	C	sting
 insect	Myrmica	C	sting
-insect	Ectatomma	C	sting
 insect	Hippoboscidae	C	bite
 insect	Ceratopogonidae	C	bite
 insect	Naucoridae	C	bite
 insect	Stomoxys	C	bite
 insect	Morpho	U	
+other	Pterois	C	spine
 other	Cubozoa	D	jelly
 mollusc	Cubozoa	D	jelly
 other	Chironex	D	jelly
@@ -265,8 +257,6 @@ other	Scleractinia	C	jelly
 mollusc	Scleractinia	C	jelly
 other	Palythoa	C	poison_touch
 mollusc	Palythoa	C	poison_touch
-other	Zoanthus	C	poison_touch
-mollusc	Zoanthus	C	poison_touch
 other	Toxopneustes	D	spine
 mollusc	Toxopneustes	D	spine
 other	Echinoidea	C	spine
@@ -343,6 +333,13 @@ amphibian	Trachycephalus	C	poison_touch
 amphibian	Anura	G	
 amphibian	Caudata	G	
 amphibian	Gymnophiona	G	
+mammal	Alces	C	kick
+mammal	Macropus	C	kick
+mammal	Osphranter	C	kick
+mammal	Bos	C	kick
+mammal	Equus	C	kick
+mammal	Cervus	C	kick
+mammal	Sus	C	attack
 mammal	Ursidae	D	attack
 mammal	Panthera	D	attack
 mammal	Puma concolor	D	attack
@@ -354,16 +351,9 @@ mammal	Rhinocerotidae	D	attack
 mammal	Crocuta crocuta	D	attack
 mammal	Canis lupus	C	attack
 mammal	Canis latrans	C	attack
-mammal	Alces	C	attack
-mammal	Sus scrofa	C	attack
-mammal	Cervus canadensis	C	attack
-mammal	Macropus	C	attack
-mammal	Osphranter	C	attack
 mammal	Hydrurga leptonyx	C	attack
 mammal	Otariidae	C	attack
 mammal	Odobenidae	C	attack
-mammal	Bos	C	attack
-mammal	Equus	C	attack
 mammal	Tayassuidae	C	attack
 mammal	Mirounga	C	attack
 mammal	Chiroptera	C	rabies
@@ -401,7 +391,7 @@ mammal	Ornithorhynchus anatinus	C	spur
 mammal	Blarina	C	bite
 mammal	Solenodon	C	bite
 bird	Casuarius	D	attack
-bird	Struthio	C	attack
+bird	Struthio	C	kick
 bird	Pitohui	C	poison_touch
 bird	Ifrita	C	poison_touch
 bird	group:bird	G	
@@ -474,7 +464,6 @@ plant	Robinia	C	poison_eat
 plant	Wisteria	C	poison_eat
 plant	Hedera	C	poison_eat
 plant	Ligustrum	C	poison_eat
-plant	Buxus	C	poison_eat
 plant	Euonymus	C	poison_eat
 plant	Paris	C	poison_eat
 plant	Lobelia	C	poison_eat
@@ -559,3 +548,422 @@ fungus	Rubroboletus	C	poison_eat
 fungus	Russula emetica	C	poison_eat
 fungus	Agaricus xanthodermus	C	poison_eat
 fungus	Lactarius torminosus	C	poison_eat
+reptile	Diadophis punctatus	G	
+reptile	Thamnophis elegans	C	mild
+reptile	Natrix natrix	G	
+reptile	Oxyrhopus petolarius	C	mild
+reptile	Psammophylax rhombeatus	C	mild
+reptile	Helicops angulatus	C	mild
+reptile	Aparallactus capensis	C	mild
+reptile	Galvarinus chilensis	C	mild
+reptile	Tantilla hobartsmithi	G	
+reptile	Xenodon rabdocephalus	C	mild
+reptile	Conophis lineatus	C	mild
+reptile	Pseudoboa neuwiedii	C	mild
+reptile	Pseudoxenodon macrops	C	mild
+reptile	Euprepiophis mandarinus	G	
+reptile	Leptophis ahaetulla	C	mild
+reptile	Amblyodipsas polylepis	C	mild
+reptile	Macrelaps microlepidotus	C	mild
+reptile	Dipsadoboa aulica	C	mild
+reptile	Chlorosoma viridissimum	C	mild
+reptile	Phalotris lemniscatus	C	mild
+reptile	Amplorhinus multimaculatus	C	mild
+reptile	Leioheterodon modestus	C	mild
+reptile	Xenodon pulcher	C	mild
+reptile	Aparallactus lunulatus	C	mild
+reptile	Boiruna maculata	C	mild
+reptile	Carphophis amoenus	G	
+reptile	Opheodrys vernalis	G	
+reptile	Lampropeltis getula	G	
+reptile	Thamnophis sirtalis	G	
+reptile	Nerodia sipedon	G	
+reptile	Hypsiglena torquata	G	
+reptile	Pituophis catenifer	G	
+reptile	Storeria dekayi	G	
+reptile	Pantherophis alleghaniensis	G	
+reptile	Coluber constrictor	G	
+reptile	Pantherophis obsoletus	G	
+reptile	Lampropeltis triangulum	G	
+reptile	Nerodia erythrogaster	G	
+reptile	Nerodia fasciata	G	
+reptile	Storeria occipitomaculata	G	
+reptile	Opheodrys aestivus	G	
+reptile	Lampropeltis californiae	G	
+reptile	Nerodia rhombifer	G	
+reptile	Virginia striatula	G	
+reptile	Natrix helvetica	G	
+reptile	Pantherophis quadrivittatus	G	
+reptile	Masticophis flagellum	G	
+reptile	Thamnophis saurita	G	
+reptile	Zamenis longissimus	G	
+reptile	Pantherophis guttatus	G	
+reptile	Natrix tessellata	G	
+reptile	Natrix maura	G	
+reptile	Thamnophis radix	G	
+reptile	Thamnophis marcianus	C	mild
+reptile	Rhinocheilus lecontei	G	
+reptile	Lampropeltis holbrooki	G	
+reptile	Dendrelaphis punctulatus	G	
+reptile	Pantherophis vulpinus	G	
+reptile	Ptyas mucosa	G	
+reptile	Zamenis scalaris	G	
+reptile	Pantherophis emoryi	G	
+reptile	Masticophis lateralis	G	
+reptile	Nerodia taxispilota	G	
+reptile	Imantodes cenchoa	G	
+reptile	Regina septemvittata	G	
+reptile	Contia tenuis	G	
+reptile	Fowlea piscator	G	
+reptile	Drymarchon melanurus	G	
+reptile	Lycodon rufozonatus	G	
+reptile	Psammodynastes pulverulentus	G	
+reptile	Lampropeltis nigra	G	
+reptile	Virginia valeriae	G	
+reptile	Lampropeltis calligaster	G	
+reptile	Spilotes pullatus	G	
+reptile	Pituophis deppei	G	
+reptile	Coronella girondica	G	
+reptile	Masticophis taeniatus	G	
+reptile	Pseudaspis cana	C	bite
+reptile	Salvadora hexalepis	G	
+reptile	Cemophora coccinea	G	
+reptile	Duberria lutrix	G	
+reptile	Boaedon capensis	G	
+reptile	Nerodia floridana	G	
+reptile	Arizona elegans	G	
+reptile	Crotaphopeltis hotamboeia	G	
+reptile	Amphiesma stolatum	G	
+reptile	Conopsis lineata	G	
+reptile	Drymobius margaritiferus	G	
+reptile	Lycodon capucinus	G	
+reptile	Farancia abacura	G	
+reptile	Hypsiglena jani	G	
+reptile	Nerodia clarkii	G	
+reptile	Lampropeltis gentilis	G	
+reptile	Lampropeltis splendida	G	
+reptile	Hypsiglena chlorophaea	G	
+reptile	Senticolis triaspis	G	
+reptile	Philothamnus semivariegatus	G	
+reptile	Dolichophis caspius	G	
+reptile	Elaphe climacophora	G	
+reptile	Nerodia cyclopion	G	
+reptile	Atractus crassicaudatus	G	
+reptile	Lycodonomorphus rufulus	G	
+reptile	Thamnophis couchii	G	
+reptile	Dasypeltis scabra	G	
+reptile	Phrynonax poecilonotus	G	
+reptile	Elaphe quatuorlineata	G	
+reptile	Pantherophis ramspotti	G	
+reptile	Rhadinaea flavilata	G	
+reptile	Xenopeltis unicolor	G	
+reptile	Lycodon aulicus	G	
+reptile	Sonora semiannulata	G	
+reptile	Lycodon ruhstrati	G	
+reptile	Elaphe quadrivirgata	G	
+reptile	Storeria storerioides	G	
+reptile	Leptophis occidentalis	G	
+reptile	Lampropeltis elapsoides	G	
+reptile	Storeria victa	G	
+reptile	Regina grahamii	G	
+reptile	Trimerodytes percarinatus	G	
+reptile	Coelognathus radiatus	G	
+reptile	Coelognathus helena	G	
+reptile	Bogertophis subocularis	G	
+reptile	Lampropeltis zonata	G	
+reptile	Pareas margaritophorus	G	
+reptile	Thamnophis eques	G	
+reptile	Carphophis vermis	G	
+reptile	Lampropeltis polyzona	G	
+reptile	Dendrelaphis tristis	G	
+reptile	Pituophis melanoleucus	G	
+reptile	Dipsas catesbyi	G	
+reptile	Conopsis nasus	G	
+reptile	Elaiophis inornatus	G	
+reptile	Oligodon taeniolatus	G	
+reptile	Platyceps najadum	G	
+reptile	Lampropeltis rhombomaculata	G	
+reptile	Pareas formosensis	G	
+reptile	Masticophis fuliginosus	G	
+reptile	Tantilla coronata	G	
+reptile	Pareas atayal	G	
+reptile	Pantherophis bairdi	G	
+reptile	Aplopeltura boa	G	
+reptile	Zamenis situla	G	
+reptile	Lycophidion capense	G	
+reptile	Elaphe sauromates	G	
+reptile	Lycodon travancoricus	G	
+reptile	Leioheterodon madagascariensis	G	
+reptile	Lampropeltis annulata	G	
+reptile	Spilotes sulphureus	C	mild
+reptile	Euprepiophis conspicillatus	G	
+reptile	Hemorrhois nummifer	G	
+reptile	Sibynophis chinensis	G	
+reptile	Oligodon arnensis	G	
+reptile	Chironius monticola	G	
+reptile	Lycodon semicarinatus	G	
+reptile	Pareas berdmorei	G	
+reptile	Lampropeltis alterna	G	
+reptile	Elaphe schrenckii	G	
+reptile	Calamaria schlegeli	G	
+reptile	Anilius scytale	G	
+reptile	Drymoluber dichrous	G	
+reptile	Chironius spixii	G	
+reptile	Lycodon laoensis	G	
+reptile	Leptophis depressirostris	G	
+reptile	Pituophis lineaticollis	G	
+reptile	Lamprophis aurora	G	
+reptile	Drymarchon corais	G	
+reptile	Pituophis vertebralis	G	
+reptile	Tantilla relicta	G	
+reptile	Lycodon striatus	G	
+reptile	Eirenis modestus	G	
+reptile	Xenochrophis vittatus	G	
+reptile	Leptophis marginatus	G	
+reptile	Leptophis praestans	G	
+reptile	Chironius carinatus	G	
+reptile	Dipsas brevifacies	G	
+reptile	Lycodon davisonii	G	
+reptile	Atretium schistosum	G	
+reptile	Xenodermus javanicus	G	
+reptile	Pareas boulengeri	G	
+reptile	Dendrelaphis calligaster	G	
+reptile	Pantherophis slowinskii	G	
+reptile	Lytorhynchus diadema	G	
+reptile	Boaedon fuliginosus	G	
+reptile	Dipsas turgida	G	
+reptile	Conopsis biserialis	G	
+reptile	Hemorrhois ravergieri	G	
+reptile	Dipsas andiana	G	
+reptile	Cylindrophis ruffus	G	
+reptile	Chironius flavolineatus	G	
+reptile	Farancia erytrogramma	G	
+reptile	Achalinus niger	G	
+reptile	Nerodia harteri	G	
+reptile	Dendrophidion clarkii	G	
+reptile	Chironius foveatus	G	
+reptile	Eirenis collaris	G	
+reptile	Dipsas articulata	G	
+reptile	Drymarchon couperi	G	
+reptile	Dasypeltis inornata	G	
+reptile	Sibynophis subpunctatus	G	
+reptile	Dipsas elegans	G	
+reptile	Dipsas sanctijoannis	G	
+reptile	Elaphe anomala	G	
+reptile	Amphiesma monticola	G	
+reptile	Ficimia publia	G	
+reptile	Echinanthera cephalostriata	G	
+reptile	Leptophis coeruleodorsus	G	
+reptile	Dipsas gracilis	G	
+reptile	Boaedon mentalis	G	
+reptile	Zamenis hohenackeri	G	
+reptile	Ficimia streckeri	G	
+reptile	Leptophis liocercus	G	
+reptile	Dipsas ventrimaculata	G	
+reptile	Leptophis dibernardoi	G	
+reptile	Rhynchocalamus melanocephalus	G	
+reptile	Gonyosoma coeruleum	G	
+reptile	Gyalopion quadrangulare	G	
+reptile	Hemorrhois algirus	G	
+reptile	Langaha madagascariensis	G	
+reptile	Hebius flavifrons	G	
+reptile	Drymobius rhombifer	G	
+reptile	Sibynophis melanocephalus	G	
+reptile	Drymobius chloroticus	G	
+reptile	Chironius quadricarinatus	G	
+reptile	Elaphe urartica	G	
+reptile	Dendrelaphis schokari	G	
+reptile	Lycodon carinatus	G	
+reptile	Thamnophis gigas	G	
+reptile	Limaformosa capensis	G	
+reptile	Pseudalsophis elegans	G	
+reptile	Dipsas pavonina	G	
+reptile	Ninia sebae	G	
+reptile	Clonophis kirtlandii	G	
+reptile	Oxyrhopus trigeminus	C	mild
+reptile	Cubophis caymanus	C	mild
+plant	Apocynum cannabinum	C	poison_eat
+plant	Oplopanax horridus	C	skin
+plant	Marah macrocarpa	C	poison_eat
+plant	Glaucium flavum	C	poison_eat
+plant	Mercurialis perennis	C	poison_eat
+fungus	Leucocoprinus birnbaumii	C	poison_eat
+plant	Petasites hybridus	C	poison_eat
+plant	Parthenocissus inserta	C	skin
+plant	Galeopsis speciosa	C	poison_eat
+plant	Cynanchum laeve	C	poison_eat
+plant	Arnica montana	C	poison_eat
+fungus	Letharia vulpina	C	poison_eat
+plant	Hypericum punctatum	C	poison_eat
+plant	Ceratocephala testiculata	C	poison_eat
+fish	Lepisosteus platyrhincus	C	poison_eat
+plant	Zephyranthes atamasco	C	poison_eat
+plant	Parasenecio hastatus	C	poison_eat
+plant	Chironia baccifera	C	poison_eat
+plant	Wikstroemia indica	C	poison_eat
+plant	Thapsia villosa	C	poison_eat
+plant	Aristolochia baetica	C	poison_eat
+fungus	Stropharia aeruginosa	C	poison_eat
+plant	Excoecaria agallocha	C	sap
+plant	Lathyrus aphaca	C	poison_eat
+plant	Aethusa cynapium	C	poison_eat
+plant	Crinum asiaticum	C	poison_eat
+plant	Lactuca virosa	C	poison_eat
+plant	Melianthus major	C	poison_eat
+fungus	Lactarius rufus	C	poison_eat
+plant	Alstonia scholaris	C	poison_eat
+fish	Sebastes maliger	C	spine
+plant	Citrullus colocynthis	C	poison_eat
+plant	Lycianthes rantonnetii	C	poison_eat
+plant	Datisca glomerata	C	poison_eat
+plant	Spigelia anthelmia	C	poison_eat
+fungus	Lactarius chrysorrheus	C	poison_eat
+plant	Stenanthium densum	C	poison_eat
+fungus	Russula cremoricolor	C	poison_eat
+fungus	Russula cerolens	C	poison_eat
+fish	Meiacanthus atrodorsalis	C	venom
+fungus	Lactarius helvus	C	poison_eat
+plant	Lagunaria patersonia	C	skin
+plant	Adenium obesum	C	poison_eat
+plant	Kalanchoe daigremontiana	C	poison_eat
+plant	Adenium multiflorum	C	poison_eat
+plant	Melianthus comosus	C	poison_eat
+plant	Rottboellia cochinchinensis	C	skin
+fungus	Pholiota glutinosa	C	poison_eat
+plant	Amsinckia calycina	C	poison_eat
+plant	Acokanthera oppositifolia	C	poison_eat
+plant	Canavalia cathartica	C	poison_eat
+fungus	Collybia rivulosa	C	poison_eat
+fish	Meiacanthus grammistes	C	venom
+plant	Thapsia garganica	C	poison_eat
+plant	Anabasis aphylla	C	poison_eat
+fungus	Agaricus placomyces	C	poison_eat
+plant	Rhazya stricta	C	poison_eat
+fungus	Collybia phyllophila	C	poison_eat
+other	Tethya aurantium	C	skin
+plant	Excoecaria dallachyana	C	sap
+fungus	Lactarius zonarius	C	poison_eat
+plant	Cineraria lyratiformis	C	poison_eat
+plant	Aristolochia acuminata	C	poison_eat
+plant	Physalis pruinosa	C	poison_eat
+fish	Noturus eleutherus	C	spine
+fungus	Lactarius resimus	C	poison_eat
+plant	Stenanthium leimanthoides	C	poison_eat
+plant	Ageratina roanensis	C	poison_eat
+other	Lineus longissimus	C	poison_touch
+fish	Neoniphon opercularis	C	spine
+plant	Brunfelsia uniflora	C	poison_eat
+plant	Ruellia geminiflora	C	poison_eat
+fish	Notesthes robusta	C	spine
+fish	Sargocentron cornutum	C	spine
+plant	Erythrina suberosa	C	poison_eat
+fungus	Clarkeinda trachodes	C	poison_eat
+plant	Packera millefolium	C	poison_eat
+insect	Dictyophorus	U	
+insect	Poekilocerus	U	
+insect	Calliphara	U	
+insect	Papilio clytia	G	
+insect	Papilio theseus	G	
+insect	Colias elis	G	
+insect	Trichodes ircutensis	G	
+insect	Eurema drona	G	
+insect	Eurema westwoodii	G	
+insect	Microtia elvira	G	
+insect	Adelpha leuceria	G	
+insect	Junonia intermedia	G	
+insect	Junonia temora	G	
+insect	Calephelis nemesis	G	
+insect	Calephelis virginiensis	G	
+insect	Calephelis perditalis	G	
+insect	Calephelis borealis	G	
+insect	Calephelis arizonensis	G	
+insect	Calephelis laverna	G	
+insect	Calephelis velutina	G	
+insect	Harmonia testudinaria	G	
+insect	Harmonia vigintiduomaculata	G	
+insect	Harmonia antipodum	G	
+insect	Noctua acadiensis	G	
+insect	Noctua chardinyi	G	
+mammal	Sciurus brasiliensis	G	
+mammal	Sciurus nebouxii	G	
+mammal	Sciurus meridionalis	G	
+insect	Diplolepis lens	G	
+insect	Diplolepis inconspicuis	G	
+insect	Calliteara mundi	U	
+mollusc	Doris berghi	G	
+insect	Acrolophus minor	U	
+insect	Paropsis atomaria	G	
+insect	Paropsis pictipennis	G	
+insect	Paropsis augusta	G	
+insect	Paropsis variolosa	G	
+insect	Paropsis ornata	G	
+insect	Paropsis lutea	G	
+insect	Paropsis porosa	G	
+insect	Paropsis quadrimaculata	G	
+insect	Paropsis delittlei	G	
+insect	Paropsis omphale	G	
+insect	Aelia fieberi	G	
+insect	Anatis hydropica	G	
+insect	Athyma sinope	G	
+reptile	Micrurus apiatus	D	venom
+reptile	Micrurus bonita	D	venom
+reptile	Micrurus ortoni	D	venom
+reptile	Micrurus carvalhoi	D	venom
+insect	Sargus fasciatus	G	
+insect	Epiblema browni	G	
+insect	Astylus trifasciatus	G	
+insect	Astylus variegatus	G	
+insect	Astylus quadrilineatus	G	
+insect	Astylus bourgeoisi	G	
+insect	Astylus aulicus	G	
+insect	Astylus bonplandi	G	
+insect	Astylus antis	G	
+insect	Astylus cyanerythrus	G	
+insect	Astylus rubricosta	G	
+insect	Astylus sexmaculatus	G	
+insect	Astylus subannulatus	G	
+insect	Astylus pallipes	G	
+mollusc	Doto urak	G	
+mollusc	Doto gaeli	G	
+insect	Epimelissodes petulcus	C	sting
+insect	Epimelissodes duplocinctus	C	sting
+insect	Epimelissodes aegis	C	sting
+insect	Telegonus cellus	G	
+insect	Telegonus tsongae	G	
+insect	Ipana junctilinea	G	
+insect	Ipana atronivea	G	
+insect	Ipana egregia	G	
+insect	Ipana griseata	G	
+insect	Ipana feredayi	G	
+insect	Ipana hermione	G	
+insect	Coptosoma xanthogramma	G	
+mammal	Conepatus amazonicus	C	rabies
+insect	Aulacophora hilaris	G	
+insect	Aulacophora borrei	G	
+insect	Pyrota lineata	C	skin
+reptile	Ctenophorus tuniluki	G	
+insect	Timulla euterpe	C	sting
+insect	Timulla floridensis	C	sting
+mammal	Petaurista grandis	G	
+mollusc	Okenia nodosa	G	
+insect	Orcus bilunulatus	G	
+other	Urtibrina rimicola	C	jelly
+insect	Martania grandis	G	
+insect	Quadrus lancea	G	
+insect	Quadrus fridericus	G	
+insect	Quadrus hyacinthinus	G	
+insect	Gegenes letterstedti	G	
+insect	Lycus trabeatus	G	
+insect	Lycus palliatus	G	
+insect	Lycus rostratus	G	
+mollusc	Chilostoma colubrinum	G	
+insect	Carbula abbreviata	G	
+insect	Menida spectabilis	G	
+insect	Trigonaspis polita	G	
+insect	Sphenella fascigera	G	
+insect	Stolas costaricensis	G	
+reptile	Pristurus guweirensis	G	
+reptile	Pristurus feulneri	G	
+insect	Ernsta delagoae	U	
+insect	Thorectes brullei	G	
+insect	Demonax notabilis	G	

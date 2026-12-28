@@ -30,6 +30,8 @@ enum class DangerKind(val key: String, val short: String, val how: String, val w
         "When it's stepped on or handled. Wear shoes in the shallows and shuffle your feet.", "Get medical help: these wounds can be very painful and get infected."),
     ATTACK("attack", "May attack", "It's strong enough to seriously injure a person.",
         "When it's surprised, has young, or people come too close or feed it. Never approach it for a photo.", "Move away slowly without running, and call emergency services if anyone is hurt."),
+    KICK("kick", "Can kick or charge", "It's big and strong enough to seriously hurt a person.",
+        "When it's startled, cornered or protecting its young. Give it plenty of room and don't stand behind it.", "Move away calmly, and call emergency services if anyone is badly hurt."),
     SHOCK("shock", "Electric shock", "It can give a strong electric shock.",
         "When it's touched or stepped on.", "Get out of the water and get medical help if you feel unwell."),
     RABIES("rabies", "Can carry rabies", "A bite or scratch can pass on rabies, which is almost always deadly once symptoms start.",

@@ -1,0 +1,30 @@
+name: Fix sighting counts
+
+# Repairs counts that belong to a whole group or a relative (tools/fix_counts.py). Only publishes when asked to.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the result in the "models" release (yes or no)
+        default: "no"
+permissions:
+  contents: write
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: gbif-counts, path: counts, run-id: "52186524119", github-token: "${{ github.token }}"}
+      - run: |
+          find counts -type f
+          gh release download models -p species.json -p species_list.json
+          cp species.json build54_species.json
+          python3 tools/fix_counts.py species.json species_list.json "$(find counts -name counts.json | head -1)"
+      - if: inputs.publish == 'yes'
+        run: gh release upload models build54_species.json species.json --clobber

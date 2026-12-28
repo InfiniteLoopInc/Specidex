@@ -49,14 +49,14 @@ private const val NEVER_EAT = "Never eat something based on this app."
 
 /** The coloured line under the photo: how careful to be, at a glance. */
 @Composable
-fun DangerStrip(danger: Danger, lookalike: Lookalike? = null) {
+fun DangerStrip(danger: Danger, lookalike: Lookalike? = null, space: Boolean = true) {
     val level = lookalike?.danger?.level ?: danger.level
     val words = if (lookalike != null) "Could be dangerous" else level.label
     val short = if (lookalike != null) "" else danger.kind.short
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp)
+            .padding(top = if (space) 10.dp else 0.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(level.color.copy(alpha = 0.16f))
             .border(1.dp, level.color.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
@@ -87,8 +87,8 @@ fun LookalikeWarning(l: Lookalike) {
         Text("This could also be: ${l.species.common}", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Spacer(Modifier.height(4.dp))
         Text(
-            (if (edibleLooking(l.species)) "It looks a lot alike, and it's dangerous to eat or touch. $NEVER_EAT"
-            else "It looks a lot alike and needs more care. Don't touch it, and keep your distance."),
+            if (edibleLooking(l.species)) "Specidex can't rule it out, and it can harm you. $NEVER_EAT"
+            else "Specidex can't rule it out, and it needs more care. Don't touch it, and keep your distance.",
             color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 19.sp,
         )
     }

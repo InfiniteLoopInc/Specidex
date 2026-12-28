@@ -1156,7 +1156,7 @@ private fun ResultCard(
                 contentScale = ContentScale.Crop,
             )
         }
-        if (sp.rarity != Rarity.SECRET) DangerStrip(danger, lookalike)
+        if (sp.rarity != Rarity.SECRET) DangerStrip(danger, lookalike, space = photo != null)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(emojiOf(sp), fontSize = 34.sp)

@@ -90,9 +90,17 @@ class Dangers(private val table: Map<String, Danger>, private val species: () ->
         return names.firstNotNullOfOrNull { n -> n?.let { table[sp.group + "\t" + it] } } ?: Danger.UNKNOWN
     }
 
-    /** "Unidentified snake": as dangerous as its members, assuming the worst. */
+    /**
+     * "Unidentified snake": as dangerous as its members, assuming the worst. When only the genus is known,
+     * its whole family counts too: the genus is a guess, and the relatives are what it gets mixed up with.
+     */
     private fun ofGroup(sp: Species): Danger {
-        val name = sp.sci
+        val own = ofMembers(sp, sp.sci)
+        val family = sp.family?.takeIf { sp.rank == "GENUS" && own.level < DangerLevel.CARE }?.let { ofMembers(sp, it) }
+        return if (family != null && family.level >= DangerLevel.CARE) family else own
+    }
+
+    private fun ofMembers(sp: Species, name: String): Danger {
         val members = species().filter {
             it.group == sp.group && Classifier.isSpecies(it) &&
                 (it.cls == name || it.order == name || it.family == name || it.sci.substringBefore(' ') == name)
@@ -119,7 +127,11 @@ class Dangers(private val table: Map<String, Danger>, private val species: () ->
         return r.possible
             .filter { it.score >= LOOKALIKE && Classifier.isSpecies(it.species) && it.species.id != answer?.id }
             .map { it to of(it.species) }
-            .filter { (_, d) -> d.level >= DangerLevel.CARE && d.level > own }
+            .filter { (sp, d) ->
+                d.level > own && (d.level == DangerLevel.DANGEROUS ||
+                    // milder ones only when they're the same kind of thing as the answer
+                    d.level == DangerLevel.CARE && sp.species.group == answer?.group)
+            }
             .maxWithOrNull(compareBy({ it.second.level }, { it.first.score }))
             ?.let { (c, d) -> Lookalike(c.species, d) }
     }

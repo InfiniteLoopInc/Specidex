@@ -61,15 +61,28 @@ say "4. Identify from Unidentified: a ladybird, a dog and a farm duck"
 identify() { # $1 photo, $2 the scientific name to expect
   stop; put $1 files/catches/u.jpg; put un.json files/unidentified.json; launch; ready; sleep 2
   local T T1; tap Unidentified; sleep 3; adb shell input tap 60 190; sleep 3; T1=$SECONDS; tap Rescan
-  for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -qi "sure\|not sure\|can't" && break; done
+  for _ in $(seq 60); do sleep 2; T=$(text); echo "$T" | grep -qi "sure\|not sure\|can't\|safety information\|dangerous\|Take care" && break; done
   echo "$T" | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo; echo "waited $((SECONDS - T1)) s"
   echo "$T" | grep -qi "$2"
 }
 check "ladybird" 'identify photo.jpg "Coccinella septempunctata"'
 memory; shot ladybird
-check "dog" 'identify dog.jpg "Canis lupus familiaris"'; shot dog
+check "dog" 'identify dog.jpg "\"Dog\"\|Canis lupus familiaris"'; shot dog
 check "farm duck" 'identify duck.jpg "Anas platyrhynchos"'; shot duck
-stop
+
+say "4a. Danger: a ladybird, a viper, a grass snake and a fly agaric"
+danger() { text | grep -q "$1"; }
+check "ladybird again" 'identify photo.jpg "Coccinella septempunctata"'
+check "ladybird is not known to be dangerous" 'danger "Not known to be dangerous"'
+check "viper" 'identify viper.jpg "Vipera"'
+check "viper is dangerous" 'danger "text=\"Dangerous\""'; shot viper
+adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"; sleep 6; shot vipercard1
+for n in 2 3; do adb shell input swipe 160 520 160 160 600; sleep 2; shot vipercard$n; danger "If it happens" && PANEL=1; done
+check "viper card has the safety panel" '[ "$PANEL" = 1 ]'
+identify grass.jpg "Natrix"; shot grass
+check "fly agaric" 'identify agaric.jpg "Amanita"'
+check "fly agaric is dangerous" 'danger "text=\"Dangerous\""'; shot agaric
+stop; put now.json files/catches.json; put now.json files/catches.backup.json
 
 say "4b. Mark the animal: a photo with a small ladybird in the corner of a busy picture"
 python3 - <<'PY'

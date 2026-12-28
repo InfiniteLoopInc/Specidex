@@ -81,7 +81,7 @@ class SpeciesDb(
             iucn = null,
             rarity = Rarity.COMMON,
             summary = "Specidex could tell this is a ${kind.lowercase()} ($name) but not which species. " +
-                "Catch it again with a closer, sharper photo to add the exact species to your collection.",
+                "Catch it again with a sharper photo, zoomed in from a safe distance, to add the exact species to your collection.",
         )
     }
 

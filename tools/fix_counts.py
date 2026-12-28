@@ -8,6 +8,7 @@ New count: GBIF's own under that name (counts.json, from tools/grow_list.py coun
 import json
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -31,19 +32,25 @@ def wikidata(names):
         for query, take in ((f"SELECT ?n ?s WHERE {{ VALUES ?n {{ {part} }} ?t wdt:P225 ?n; wdt:P141 ?s }}", "status"),
                             (f"SELECT ?n ?r ?name WHERE {{ VALUES ?n {{ {part} }} VALUES ?r {{ {' '.join('wd:' + r for r in RANKS)} }} ?t wdt:P225 ?n; wdt:P171+ ?p . ?p wdt:P105 ?r; wdt:P225 ?name }}", "tree")):
             req = urllib.request.Request("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": query, "format": "json"}), headers={"User-Agent": AGENT})
-            try:
-                with urllib.request.urlopen(req, timeout=90) as r:
-                    rows = json.load(r)["results"]["bindings"]
-            except Exception as e:
-                print(f"  no {take} for {k}: {e}")
-                rows = []
+            rows = []
+            for _ in range(5):
+                try:
+                    with urllib.request.urlopen(req, timeout=90) as r:
+                        rows = json.load(r)["results"]["bindings"]
+                    break
+                except urllib.error.HTTPError as e:  # asked to slow down: wait as long as it says
+                    wait = e.headers.get("Retry-After") or ""
+                    print(f"  {take} {k}: {e}, waiting {wait or 60} s")
+                    time.sleep(int(wait) + 5 if wait.isdigit() else 60)
+            else:
+                print(f"  no {take} for {k}")
             for x in rows:
                 x = {a: v["value"].rsplit("/", 1)[-1] for a, v in x.items()}
                 if take == "status":
                     out[x["n"]]["iucn"] = STATUS.get(x["s"])
                 else:
                     out[x["n"]].setdefault(RANKS[x["r"]], x["name"])
-            time.sleep(2)
+            time.sleep(6)
     return out
 
 
@@ -65,7 +72,7 @@ def main():
     for i, e in sp.items():
         if i in skip or len(i.split()) != 2 or not e["occ"]:
             continue
-        if (e["rank"] not in FINE and e["rank"]) or e["occ"] > 60_000_000 or (e["occ"] > 5_000_000 and (everywhere[e["occ"]] >= 2 or odd(i, e["occ"]))):
+        if (e["rank"] not in FINE and e["rank"]) or e["occ"] > 60_000_000 or (e["occ"] > 5_000_000 and (everywhere[e["occ"]] >= 2 or odd(i, e["occ"]) or e["occ"] > 20 * (counted.get(i) or [0])[0])):
             whole.append(i)
         elif same[e["group"], e["occ"]] >= 2 and e["occ"] > 2000 and odd(i, e["occ"]):
             lumped.append(i)

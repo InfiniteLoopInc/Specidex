@@ -1,6 +1,7 @@
 """Checks app/src/main/assets/danger.tsv against Wikipedia and against the species list.
 
   python tools/danger.py coverage species.json          how many species each level covers, clashes, unused rules
+  python tools/danger.py species species.json out.json names.txt   what the articles of the best-known members say
   python tools/danger.py evidence species.json out.json  the sentence in the Wikipedia article behind each warning,
                                                          plus what the articles of the unrated snakes say
 """
@@ -54,17 +55,27 @@ def main():
     mode, species = sys.argv[1], json.load(open(sys.argv[2]))["species"]
     table = rules()
     levels, used = collections.defaultdict(collections.Counter), collections.Counter()
-    unrated = []
+    unrated, members = [], collections.defaultdict(list)
     for i, e in species.items():
         (level, _), by = rate(e, table)
         levels[e["group"]][level] += 1
         used[e["group"], by] += 1
+        members[e["group"], by].append((e.get("occ") or 0, e["sci"]))
         if level == "U" and e["group"] == "reptile":
             unrated.append(e["sci"])
     for g, c in sorted(levels.items()):
         print(g, dict(c))
     if mode == "coverage":
         print("unused:", [n for k, n in table if not used[k, n]])
+        return
+    if mode == "species":  # the articles of the best-known species in each group named in the last file
+        found = {}
+        for key in Path(sys.argv[4]).read_text().split("\n"):
+            if key:
+                group, name = key.split("|")
+                best = [n for _, n in sorted(members[group, name], reverse=True)[:4]]
+                found[key] = {n: sentences(article(n)[1])[:14] for n in best}
+        json.dump(found, open(sys.argv[3], "w"), indent=1, ensure_ascii=False)
         return
     found = {}
     for (group, name), (level, kind) in table.items():

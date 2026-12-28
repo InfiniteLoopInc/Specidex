@@ -11,5 +11,5 @@ jobs:
       - env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           gh release download models -p species.json
-          python tools/danger.py evidence species.json danger_evidence.json
+          python tools/danger.py species species.json danger_evidence.json tools/danger_names.txt
           gh release upload models danger_evidence.json --clobber

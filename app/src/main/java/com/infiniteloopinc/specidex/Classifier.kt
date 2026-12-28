@@ -35,6 +35,8 @@ data class Identification(
     val secret: String? = null,
     /** Country used as a hint, if any. */
     val country: String? = null,
+    /** Everything the photo could reasonably show, unlikely ones included: used to warn about dangerous lookalikes. */
+    val possible: List<Candidate> = emptyList(),
 )
 
 /** Which models to run. Only AUTO is offered in the app so players can't steer the answer. */
@@ -122,6 +124,9 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
         }
     }
 
+    /** Set by [rank]: see [Identification.possible]. */
+    private var possible: List<Candidate> = emptyList()
+
     @Synchronized
     fun identify(views: List<View>, country: String? = null): Identification {
         val first = views.first()
@@ -140,7 +145,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
             else -> minConfidence
         }
         val found = identifySpecies(ranked, sure)
-        return found.copy(country = country)
+        return found.copy(country = country, possible = possible.ifEmpty { ranked })
     }
 
     private fun identifySpecies(ranked: List<Candidate>, sure: Float): Identification {
@@ -206,6 +211,7 @@ class Classifier(context: Context, private val db: SpeciesDb) : AutoCloseable {
                 val sp = db[b.id(row)] ?: continue // also skips the "_none:" non-organism rows
                 ranked += Candidate(sp, null, probs[row])
             }
+            possible = ranked
             val topScore = ranked.firstOrNull()?.score ?: return emptyList()
             return mergeForms(ranked.filter { it.score >= topScore * 0.15f }.take(6))
         }

@@ -100,6 +100,9 @@ import com.infiniteloopinc.specidex.Candidate
 import com.infiniteloopinc.specidex.Catch
 import com.infiniteloopinc.specidex.CatchStore
 import com.infiniteloopinc.specidex.Classifier
+import com.infiniteloopinc.specidex.Danger
+import com.infiniteloopinc.specidex.Dangers
+import com.infiniteloopinc.specidex.Lookalike
 import com.infiniteloopinc.specidex.Images
 import com.infiniteloopinc.specidex.Identification
 import com.infiniteloopinc.specidex.PendingPhoto
@@ -123,7 +126,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 
-class Engine(val db: SpeciesDb, val classifier: Classifier)
+class Engine(val db: SpeciesDb, val classifier: Classifier, val dangers: Dangers)
 
 private sealed interface Screen {
     data object Home : Screen
@@ -149,7 +152,7 @@ fun SpecidexApp() {
     val engine by produceState<Engine?>(null) {
         val db = withContext(Dispatchers.Default) { SpeciesDb.load(context) }
         store.updatePoints(db) // before anything can be caught
-        value = withContext(Dispatchers.Default) { Engine(db, Classifier(context, db)) }
+        value = withContext(Dispatchers.Default) { Engine(db, Classifier(context, db), Dangers.load(context) { db.species.values }) }
     }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -713,6 +716,8 @@ private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBac
                 ) {
                     Text(emojiOf(sp), fontSize = 64.sp, modifier = Modifier.alpha(0.35f))
                 }
+                val danger = remember(sp.id) { engine.dangers.of(sp) }
+                if (sp.rarity != Rarity.SECRET) DangerStrip(danger)
                 Spacer(Modifier.height(12.dp))
                 Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                 Text(sp.sci, fontStyle = FontStyle.Italic, color = Muted)
@@ -720,6 +725,7 @@ private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBac
                 Spacer(Modifier.height(10.dp))
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 if (sp.countries.isNotEmpty()) InfoLine("Seen in", "${sp.countries.size} countries")
+                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger)
                 FunFactBox(engine.db, sp)
                 Spacer(Modifier.height(10.dp))
                 Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
@@ -1022,6 +1028,7 @@ private fun IdentifyScreen(
                         "Mark where it is, add a photo from another angle, or get closer and start over.",
                         color = Muted, modifier = Modifier.padding(vertical = 8.dp)
                     )
+                    remember(r) { dangerOf(engine, r).second }?.let { LookalikeWarning(it); Spacer(Modifier.height(10.dp)) }
                     help(false)
                     if (kept != null) {
                         Text(
@@ -1041,8 +1048,9 @@ private fun IdentifyScreen(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
+                    val (danger, lookalike) = remember(r) { dangerOf(engine, r) }
                     val card = @Composable {
-                        ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving, photo = bitmap) {
+                        ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !saving, danger = danger, lookalike = lookalike, photo = bitmap) {
                             val photo = bitmap ?: return@ResultCard
                             saving = true
                             scope.launch {
@@ -1115,12 +1123,19 @@ private fun RetakeButton(onRetake: () -> Unit) {
     }
 }
 
+private fun dangerOf(engine: Engine?, r: Identification): Pair<Danger, Lookalike?> {
+    val dangers = engine?.dangers ?: return Danger.UNKNOWN to null
+    return (r.candidate?.let { dangers.of(it.species) } ?: Danger.UNKNOWN) to dangers.lookalike(r)
+}
+
 @Composable
 private fun ResultCard(
     cand: Candidate,
     exact: Boolean,
     owned: Boolean,
     enabled: Boolean,
+    danger: Danger,
+    lookalike: Lookalike?,
     photo: Bitmap? = null,
     onCatch: () -> Unit,
 ) {
@@ -1140,8 +1155,9 @@ private fun ResultCard(
                 modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)),
                 contentScale = ContentScale.Crop,
             )
-            Spacer(Modifier.height(12.dp))
         }
+        if (sp.rarity != Rarity.SECRET) DangerStrip(danger, lookalike)
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(emojiOf(sp), fontSize = 34.sp)
             Spacer(Modifier.width(12.dp))
@@ -1161,6 +1177,7 @@ private fun ResultCard(
                 fontSize = 13.sp, color = Muted,
             )
         }
+        lookalike?.let { LookalikeWarning(it) }
         Spacer(Modifier.height(14.dp))
         Button(
             onClick = onCatch,
@@ -1291,12 +1308,16 @@ private fun PendingScreen(
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) { Text("🔄  Rescan", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                cand == null -> Text(
-                    "Still can't identify this one. Mark it in the photo to try again, or leave it here for a future update.",
-                    color = Muted, modifier = Modifier.padding(vertical = 8.dp),
-                )
+                cand == null -> {
+                    Text(
+                        "Still can't identify this one. Mark it in the photo to try again, or leave it here for a future update.",
+                        color = Muted, modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    remember(r) { dangerOf(engine, r).second }?.let { LookalikeWarning(it) }
+                }
                 else -> {
-                    ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !scanning) {
+                    val (danger, lookalike) = remember(r) { dangerOf(engine, r) }
+                    ResultCard(cand, r.exact, owned = cand.species.id in store.speciesCaught, enabled = !scanning, danger = danger, lookalike = lookalike) {
                         val b = photo ?: return@ResultCard
                         scanning = true
                         scope.launch {
@@ -1429,6 +1450,8 @@ private fun CardScreen(
                     c.photo, 1280,
                     Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp))
                 )
+                val danger = remember(sp.id) { engine.dangers.of(sp) }
+                if (sp.rarity != Rarity.SECRET) DangerStrip(danger)
                 Spacer(Modifier.height(12.dp))
                 Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                 c.variant?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) }
@@ -1441,6 +1464,7 @@ private fun CardScreen(
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 sp.occ?.let { InfoLine("Recorded sightings", "%,d".format(it)) }
 
+                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger)
                 FunFactBox(engine.db, sp)
 
                 Spacer(Modifier.height(10.dp))

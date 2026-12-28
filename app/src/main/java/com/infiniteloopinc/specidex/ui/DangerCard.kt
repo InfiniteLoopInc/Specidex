@@ -52,7 +52,7 @@ private const val NEVER_EAT = "Never eat something based on this app."
 fun DangerStrip(danger: Danger, lookalike: Lookalike? = null, space: Boolean = true) {
     val level = lookalike?.danger?.level ?: danger.level
     val words = if (lookalike != null) "Could be dangerous" else level.label
-    val short = if (lookalike != null) "" else danger.kind.short
+    val short = if (lookalike != null) "" else danger.short
     Row(
         Modifier
             .fillMaxWidth()
@@ -111,9 +111,10 @@ fun SafetyPanel(sp: Species, danger: Danger) {
             Text("  Safety", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color)
         }
         if (danger.kind != DangerKind.NONE) {
-            Part("What", danger.kind.how)
+            Part("How serious is it?", danger.risk)
+            Part("What it does", danger.kind.how)
             Part("When", danger.kind.whenIt)
-            Part("If it happens", danger.kind.help)
+            Part("If it happens", danger.help)
         } else {
             Part(null, if (danger.level == DangerLevel.NONE_KNOWN) {
                 "We know of no serious danger to people. That's not a guarantee: wild animals can bite, and some dangerous species look alike."

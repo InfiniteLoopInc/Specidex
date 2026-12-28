@@ -1,0 +1,65 @@
+# What to say about well-known dangers: group, name (species, genus, family or order; the closest one counts),
+# words for the strip (empty: the usual ones), how serious it is, what to do (empty: the usual advice). Based on the articles collected by tools/danger.py.
+arachnid	Steatoda	Venomous bite, rarely serious	Usually not serious. Bites are uncommon and mostly feel like a wasp sting. Some people feel unwell for a few days, and a few bites, mainly from the noble false widow, needed hospital care.
+arachnid	Latrodectus	Venomous bite	Serious, but rarely deadly. The venom can cause severe muscle pain and cramps, and there is treatment for it. Widows are not aggressive and rarely bite unless they're disturbed.
+arachnid	Loxosceles	Venomous bite	Sometimes serious. Most recluses never bite, but a bite can damage the skin around it and, rarely, make the whole body ill. They are not aggressive.
+arachnid	Phoneutria	Venomous bite	Serious, but most bites are mild. Only a few in every hundred need antivenom, mostly in children. It can stand its ground when it feels threatened.
+arachnid	Missulena	Venomous bite	Usually not dangerous, and many bites inject no venom. In rare cases it can be as serious as a funnel-web bite, so always get it checked.	Call emergency services, keep still, and take a photo of the spider with you if that's safe. Don't cut or suck the bite.
+arachnid	Cheiracanthium	Venomous bite, rarely serious	Usually not serious. A bite can hurt and swell, but lasting damage is very rare.
+arachnid	Macrothele	Venomous bite, rarely serious	A bite can hurt a lot, but the venom isn't known to be deadly to people.
+arachnid	Theraphosidae	Irritating hairs	Usually not serious. Tarantulas prefer to flee. Many can flick off itchy hairs, which are worst in the eyes, and a bite is painful.
+arachnid	Scorpiones		Usually not serious: for healthy adults, most scorpion stings hurt but don't need treatment. Children and older people should be checked by a doctor.
+arachnid	Centruroides		Can be serious. Some species in this genus have caused deaths, mostly in small children. Others are only painful.
+arachnid	Buthus		Can be serious, above all for children, but deaths are rare.
+arachnid	Ixodida	Can spread disease	Most tick bites do no harm, but some ticks pass on diseases. Removing the tick quickly lowers the risk.
+other	Chilopoda	Venomous bite, rarely serious	Usually not serious, but the bite of a large centipede can be very painful. Small ones rarely bite at all.
+other	Diplopoda	Can irritate skin	Usually not serious. Millipedes don't bite. Their defensive fluid can stain or irritate skin and hurts in the eyes.
+insect	Apidae	Can sting, rarely serious	Usually not serious: bees sting to defend themselves or their nest, and it hurts for a short while. It is dangerous for people with an allergy, or after many stings.
+insect	Andrenidae	Can sting, rarely serious	Rarely a problem. Mining bees live alone, are not aggressive and hardly ever sting.
+insect	Halictidae	Can sting, rarely serious	Rarely a problem. These bees only sting when disturbed, and the sting is minor.
+insect	Megachilidae	Can sting, rarely serious	Rarely a problem. These bees are not aggressive and usually sting only when handled roughly.
+insect	Vespidae	Can sting, rarely serious	Usually not serious: a sting hurts for a while. It is dangerous for people with an allergy or after many stings, so stay away from nests.
+insect	Eumenidae	Can sting, rarely serious	Usually not serious. A sting hurts for a while, and only an allergy makes it dangerous.
+insect	Crabronidae	Can sting, rarely serious	Rarely a problem. These wasps live alone and seldom sting people.
+insect	Sphecidae	Can sting, rarely serious	Rarely a problem. These wasps live alone, are not aggressive and seldom sting people.
+insect	Mutillidae	Very painful sting	Extremely painful, but rarely dangerous. Velvet ants aren't aggressive and only sting in defence.
+insect	Reduviidae	Painful bite	Usually not serious, but very painful. These bugs stab when they're picked up.	Wash the bite and cool it. See a doctor if it gets worse, or if you were bitten by a kissing bug in the Americas.
+insect	Notonectidae	Painful bite	Not serious, but it can hurt like a bee sting. It only happens when they're handled.	Wash the bite and cool it. It gets better by itself.
+insect	Culicidae	Itchy bite, can spread disease	A bite usually just itches. In some countries mosquitoes pass on serious diseases such as malaria or dengue, so check the advice for where you are.
+insect	Acronicta	Irritating hairs	Usually not serious. The hairs of some of these caterpillars cause an itchy rash. The moth does no harm.
+insect	Thaumetopoea	Irritating hairs	Can be very unpleasant: the caterpillars' hairs cause rashes and can irritate eyes and breathing. Stay away from their nests. It can be dangerous for dogs too.
+insect	Lonomia	Dangerous hairs	Serious. Touching these caterpillars can cause bleeding inside the body, and people have died.
+mammal	Chiroptera	Can carry rabies	Bats don't attack people and most don't have rabies. But rabies is deadly and a bite can be too small to notice, so never touch a bat.
+mammal	Vulpes	Can carry rabies	Foxes usually avoid people. The risk is a bite from a sick or cornered one in countries with rabies.
+mammal	Canis lupus	Can bite, rarely attacks	Attacks on people are rare, since wolves avoid us. Most recorded attacks were by wolves with rabies.
+mammal	Canis lupus familiaris	Can bite	Most dogs are friendly, but any dog can bite when it's scared or hurt. Ask the owner before you touch one.
+mammal	Sus	Can charge when cornered	It usually runs away. A cornered, wounded or mother boar can charge and cause deep wounds.
+mammal	Ursidae	May attack	Attacks are rare, but they can be deadly. Most bears avoid people when they hear them coming.
+mammal	Nycticebus	Venomous bite	Can be serious: its bite is toxic and can cause a strong allergic reaction.	See a doctor right away. Call emergency services if breathing gets hard or the face swells.
+mammal	Xanthonycticebus	Venomous bite	Can be serious: its bite is toxic and can cause a strong allergic reaction.	See a doctor right away. Call emergency services if breathing gets hard or the face swells.
+reptile	Heterodon	Mild venom, rarely serious	Rarely a problem. Hognose snakes would rather bluff or play dead than bite, and they're generally seen as no danger to people.
+reptile	Malpolon	Mild venom, rarely serious	Rarely serious: its venom fangs sit far back in the mouth, so only a few people have ever been envenomed. A bite can still hurt and swell.
+reptile	Viperidae	Venomous bite	Always an emergency. Snakes mostly bite when they're stepped on or handled, and some bites inject no venom, but you can't tell at first.
+reptile	Elapidae	Venomous bite	Always an emergency. The venom can stop your breathing, sometimes before the bite hurts much. These snakes mostly bite when they're disturbed.
+amphibian	Bufonidae	Poison in the skin	Not serious if you just touch it and wash your hands. The poison is harmful when it gets in the mouth or eyes, and can be deadly to dogs.
+amphibian	Salamandridae	Poison in the skin	Not serious if you just touch it and wash your hands. The poison is harmful when it gets in the mouth or eyes.
+amphibian	Taricha	Deadly if eaten	Touching it isn't dangerous if you wash your hands. Eating it can kill a person.
+other	Scyphozoa		Usually painful rather than dangerous, and some kinds you barely feel. A few species sting badly.
+other	Actiniaria		Most sea anemones do no harm to people. A few tropical ones can sting badly.
+other	Physalia		Very painful, and in rare cases deadly. It can still sting when it's dead on the beach.
+other	Echinoidea	Sharp spines	Usually not serious, but painful. Spines break off in the skin and can get infected. A few tropical kinds are venomous.	Rinse the wound and take out what comes out easily. See a doctor if pieces stay in or it gets red and swollen.
+fish	Synanceia	Deadly spines	Serious: the pain is extreme and a sting can kill, though treatment works well.
+fish	Pterois	Venomous spines	Very painful, sometimes for days, but rarely deadly for healthy adults.
+fish	Dasyatidae	Venomous spine	Painful, and the wound can be deep. Deaths are very rare. Stingrays only sting in defence, mostly when stepped on.
+plant	Urtica	Stings the skin	Not serious. The sting burns and itches, and usually fades within a day.
+plant	Hedera	Mildly poisonous	Usually not serious. The berries can upset the stomach, and the sap can irritate skin.	Wash the sap off. If berries were eaten, call a poison centre for advice.
+plant	Ranunculus	Mildly poisonous	Usually not serious. It tastes so bitter that people rarely eat it. The sap can irritate skin.
+plant	Ilex	Berries are poisonous	A few berries usually only upset the stomach. Many berries can be dangerous for children.
+plant	Taxus	Deadly if eaten	Touching it isn't dangerous, but eating the seeds or needles can stop the heart.
+plant	Digitalis	Deadly if eaten	Touching it is usually fine, but eating any part can seriously disturb the heart.
+plant	Euphorbia		Usually mild on the skin, but very painful in the eyes. Severe poisoning is rare.
+plant	Araceae		Rarely serious, because it burns the mouth at once and people stop eating. Swelling in the throat needs help.
+plant	Heracleum		Can cause bad burns that leave marks for months, above all giant hogweed. Smaller hogweeds are usually milder.
+plant	Opuntia	Sharp spines	Not serious, but the tiny hair-like spines are hard to get out of the skin.
+fungus	Amanita	Can be deadly if eaten	This genus causes most deadly mushroom poisonings. Not every species is deadly, but they're easy to mix up. Touching one isn't dangerous.
+fungus	Cortinarius	Can be deadly if eaten	A few species destroy the kidneys, and they're very hard to tell apart. Touching one isn't dangerous.

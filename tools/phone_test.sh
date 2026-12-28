@@ -80,6 +80,11 @@ adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"; sleep 6; sho
 for n in 2 3; do adb shell input swipe 160 520 160 160 600; sleep 2; shot vipercard$n; danger "If it happens" && PANEL=1; done
 check "viper card has the safety panel" '[ "$PANEL" = 1 ]'
 identify grass.jpg "Natrix"; shot grass
+check "false widow" 'identify widow.jpg "Steatoda"'
+check "false widow is rarely serious" 'danger "rarely serious"'; shot widow
+adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"; sleep 6; CALM=0
+for n in 1 2 3 4; do adb shell input swipe 160 520 160 220 600; sleep 2; shot widowcard$n; danger "feel like a wasp sting" && CALM=1; danger "even if you feel fine" && CALM=2; done
+check "false widow card is calm and clear" '[ "$CALM" = 1 ]'
 check "fly agaric" 'identify agaric.jpg "Amanita"'
 check "fly agaric is dangerous" 'danger "text=\"Dangerous\""'; shot agaric
 stop; put now.json files/catches.json; put now.json files/catches.backup.json

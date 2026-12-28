@@ -226,6 +226,16 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     }
     when (look.gear) {
         "backpack" -> { seg(78f, 130f, 74f, 196f, Color(0xFF6F4630), 7f); seg(122f, 130f, 126f, 196f, Color(0xFF6F4630), 7f) }
+        "satchel" -> {
+            stroke("M76 134 Q104 152 134 170", Color(0xFF6B4226), 5f)
+            // a feather and a leaf sticking out
+            fill("M120 168 Q112 152 118 142 Q127 150 126 168 Z", Color(0xFF4CB8E8)); seg(119f, 146f, 123f, 168f, Color(0xFFEAF7FD), 1.5f)
+            fill("M138 168 Q134 156 146 148 Q151 160 144 168 Z", Color(0xFF6FBF5B)); seg(145f, 152f, 140f, 168f, Color(0xFF3F8A3A), 1.5f)
+            box(112f, 162f, 42f, 32f, 7f, Color(0xFF9C6237))
+            fill("M112 169 Q112 162 119 162 L147 162 Q154 162 154 169 L154 176 Q133 187 112 176 Z", Color(0xFFB97A48))
+            stroke("M113 176 Q133 187 153 176", Color(0xFF6B4226), 2f)
+            box(129f, 175f, 8f, 11f, 2.5f, Color(0xFFFFD166))
+        }
         "binoculars" -> {
             stroke("M88 130 Q86 150 90 160 M112 130 Q114 150 110 160", Color(0xFF2B2B2B), 2.5f)
             box(80f, 156f, 18f, 24f, 7f, Color(0xFF2F3B40)); box(102f, 156f, 18f, 24f, 7f, Color(0xFF2F3B40))
@@ -394,6 +404,18 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
             seg(157f, 55f, 159f, 45f, stem, 3f); fill("M150 46 Q152 37 159 37 Q167 37 168 46 Q159 49 150 46 Z", tan)
             stroke("M56 33 Q59 30 64 30 M134 31 Q137 28 142 28", Color.White, 2f, 0.45f)
         }
+        "laurel" -> {
+            val stem = Color(0xFFB98A1E)
+            stroke("M49 78 Q50 42 90 33 M151 78 Q150 42 110 33", stem, 3f)
+            for (side in listOf(-1f, 1f)) for (k in 0..4) {
+                val a = Math.toRadians(20.0 + k * 13.5)
+                val x = 100f + side * (53f * kotlin.math.sin(a)).toFloat()
+                val y = 86f - (55f * kotlin.math.cos(a)).toFloat()
+                val turn = side * (20f + k * 13.5f)
+                rotate(turn - side * 35f, Offset(x, y)) { oval(x, y - 7f, 4.2f, 8.5f, Color(0xFFE0A91F)) }
+                rotate(turn - side * 140f, Offset(x, y)) { oval(x, y - 7f, 4.2f, 8.5f, Color(0xFFFFD45C)) }
+            }
+        }
         "veil" -> {
             fill("M34 54 L30 146 Q100 166 170 146 L166 54 Z", Color(0xFFF3EFE2), 0.32f)
             stroke(
@@ -427,6 +449,17 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
                 circ(28f, 181f, 3f, dark); circ(40f, 181f, 3f, dark)
                 circ(29f, 180f, 1f, Color.White); circ(41f, 180f, 1f, Color.White)
                 stroke("M30 190 Q34 193 38 190", dark, 1.8f)
+            }
+            "chameleon" -> {
+                stroke("M16 214 Q2 212 4 200 Q7 191 15 194 Q20 199 14 203", Color(0xFFB36BFF), 5.5f)
+                stroke("M20 218 L17 226 M44 218 L47 226", Color(0xFF3E9B70), 6f)
+                fill("M10 214 Q12 190 34 189 Q54 190 56 212 Q46 223 30 222 Q16 222 10 214 Z", Color(0xFF52B788))
+                stroke("M17 203 Q21 210 18 217", Color(0xFF8A7BEF), 5.5f); stroke("M24 196 Q29 208 25 219", Color(0xFF4CB8E8), 5.5f)
+                stroke("M40 194 Q44 206 40 219", Color(0xFFFFD166), 5.5f); stroke("M47 199 Q50 208 47 216", Color(0xFFF4954E), 5f)
+                fill("M42 200 Q44 176 58 178 Q68 184 72 200 Q74 208 64 210 Q50 212 42 200 Z", Color(0xFFEF6A5B))
+                fill("M44 192 Q42 180 47 173 Q56 172 63 181 Z", Color(0xFFD94F45))
+                stroke("M58 205 Q66 206 71 202", dark, 1.8f)
+                circ(58f, 193f, 7.5f, Color(0xFFFFE3A3)); circ(60f, 193f, 3.4f, dark); circ(61f, 192f, 1.1f, Color.White)
             }
             "beetle" -> {
                 stroke("M18 206 L8 200 M18 216 L6 218 M50 206 L60 200 M50 216 L62 218", dark, 2.5f)

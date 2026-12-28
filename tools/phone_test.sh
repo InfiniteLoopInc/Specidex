@@ -151,5 +151,29 @@ sh_ "ls -la $D/files"
 adb shell cat $D/files/catches.json > restored.json
 check "catch list came back" "cmp restored.json now.json"
 launch; ready; sleep 3; shot restored
+say "7. Achievements: 120 species, every rarity and every group"
+stop; python3 - <<PY
+import json
+S = json.load(open("app/src/main/assets/species.json"))["species"]
+G = ["mammal", "bird", "reptile", "amphibian", "fish", "insect", "arachnid", "crustacean", "mollusc", "plant", "fungus"]
+ok = [(i, e) for i, e in S.items() if e["rank"] == "SPECIES" and len(i.split()) == 2]
+pick = [next(i for i, e in ok if e["group"] == g) for g in G] + [next(i for i, e in ok if e["rarity"] == r) for r in range(5)]
+pick = list(dict.fromkeys(pick + [i for i, _ in ok[:200]]))[:120]
+P = [10, 25, 60, 150, 400]
+json.dump([dict(id="a", speciesId=s, variant=None, time=1790000000000 + k * 1000, photo="$D/files/catches/a.jpg", thumb="$D/files/catches/a_t.jpg", points=P[S[s]["rarity"]], confidence=0.9, cover=False) | dict(id="x%d" % k) for k, s in enumerate(pick)], open("many.json", "w"))
+json.dump(dict(body="f", skin="#C98B62", hairColor="#2B1D14", hair="bob", beard="none", face="smile", outfit="labcoat", hat="laurel", gear="satchel", companion="chameleon"), open("avatar.json", "w"))
+PY
+for f in a a_t; do put photo.jpg files/catches/$f.jpg; done; put many.json files/catches.json; put many.json files/catches.backup.json
+adb shell cat $D/shared_prefs/specidex.xml > prefs.xml
+python3 -c "
+import re, html; s = open('prefs.xml').read(); s = re.sub(r'<string name=.avatar.>.*?</string>', '', s, flags=re.S)
+open('prefs.xml','w').write(s.replace('</map>', '<string name=\"avatar\">' + html.escape(open('avatar.json').read()) + '</string></map>'))"
+put prefs.xml shared_prefs/specidex.xml
+menu() { local b; b=$(text | grep -oE 'content-desc="Menu"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE "[0-9]+" | tail -4); set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2; }
+launch; ready; sleep 3; menu; tap "Achievements"; sleep 3; shot achieve1; A=$(text); adb shell input swipe 160 520 160 260 600; sleep 2; shot achieve2; A="$A$(text)"
+check "Centurion earned" 'echo "$A" | grep -q "Unlocked: Lab coat and Laurel wreath"'
+check "Full spectrum earned" 'echo "$A" | grep -q "Unlocked: Rainbow chameleon"'
+check "A bit of everything earned" 'echo "$A" | grep -q "Unlocked: Explorer"'
+adb shell input keyevent BACK; sleep 2; menu; tap "Your explorer"; sleep 3; shot explorer1; tap "Outfits"; sleep 2; shot explorer2; tap "Hats"; sleep 2; shot explorer3; tap "Pals"; sleep 2; shot explorer4
 check "no crashes" '! adb logcat -d | grep -q "FATAL EXCEPTION"'
 exit $BAD

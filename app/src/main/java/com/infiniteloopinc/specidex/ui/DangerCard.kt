@@ -148,7 +148,10 @@ fun SafetyPanel(sp: Species, danger: Danger, caught: Boolean) {
                 )
             }
         }
-        if (!open) return@Column
+        if (!open) {
+            if (sp.group == "fungus") Text(NEVER_EAT, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            return@Column
+        }
         if (!warning) Text(danger.level.label, color = color, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
         if (danger.kind != DangerKind.NONE) {
             Part("How serious is it?", danger.risk)
@@ -159,7 +162,7 @@ fun SafetyPanel(sp: Species, danger: Danger, caught: Boolean) {
             Part(null, if (danger.level == DangerLevel.NONE_KNOWN) {
                 "We know of no serious danger to people. That's not a guarantee: wild animals can bite, and some dangerous species look alike."
             } else {
-                "We don't have safety information about this one yet. Look, but don't touch."
+                "We don't have safety information about this one yet. So look, but don't touch."
             })
         }
         if (edibleLooking(sp)) {

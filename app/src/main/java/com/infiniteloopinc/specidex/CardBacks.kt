@@ -42,6 +42,10 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val dawnSpecies = speciesCaughtAt { it in 4..6 }
     val curios = catches.filter { it.speciesId.startsWith(Secrets.PREFIX) }.map { it.speciesId }.distinct().size
     val totalSpecies = species.size
+    /** How many of the five rarities, Common to Legendary. */
+    val rarities = species.map { it.rarity }.filter { it != Rarity.SECRET }.distinct().size
+    /** How many of the big groups of life; "other" (worms, jellyfish...) isn't one. */
+    val groups = species.map { it.group }.filter { it in GROUPS }.distinct().size
 
     /** Longest run of consecutive days with at least one catch. */
     val longestStreak: Int = run {
@@ -72,6 +76,7 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     private fun hourOf(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.HOUR_OF_DAY)
 
     companion object {
+        val GROUPS = setOf("mammal", "bird", "reptile", "amphibian", "fish", "insect", "arachnid", "crustacean", "mollusc", "plant", "fungus")
         val BEE_FAMILIES = setOf("Apidae", "Megachilidae", "Halictidae", "Andrenidae", "Colletidae", "Melittidae", "Stenotritidae")
         val BUTTERFLY_FAMILIES = setOf("Papilionidae", "Pieridae", "Nymphalidae", "Lycaenidae", "Riodinidae", "Hesperiidae", "Hedylidae")
     }

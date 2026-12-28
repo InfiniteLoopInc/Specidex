@@ -1,0 +1,15 @@
+name: Danger evidence
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release download models -p species.json
+          python tools/danger.py evidence species.json danger_evidence.json
+          gh release upload models danger_evidence.json --clobber

@@ -1,0 +1,558 @@
+# Danger ratings: group, name (species, genus, family, order, class, or group:x for the rest; the closest one counts),
+# level (D dangerous, C take care, G not known to be dangerous, U no safety information), kind.
+# tools/danger.py looks up what supports each one.
+reptile	Viperidae	D	venom
+reptile	Elapidae	D	venom
+reptile	Atractaspis	D	venom
+reptile	Dispholidus	D	venom
+reptile	Thelotornis	D	venom
+reptile	Rhabdophis	D	venom
+reptile	Malayopython reticulatus	D	squeeze
+reptile	Python sebae	D	squeeze
+reptile	Python natalensis	D	squeeze
+reptile	Python bivittatus	D	squeeze
+reptile	Python molurus	D	squeeze
+reptile	Eunectes murinus	D	squeeze
+reptile	Python	C	squeeze
+reptile	Eunectes	C	squeeze
+reptile	Malayopython	C	squeeze
+reptile	Simalia	C	squeeze
+reptile	Boidae	G	
+reptile	Pythonidae	G	
+reptile	Typhlopidae	G	
+reptile	Leptotyphlopidae	G	
+reptile	Anomalepididae	G	
+reptile	Tropidophiidae	G	
+reptile	Helodermatidae	D	venom
+reptile	Varanus komodoensis	D	attack
+reptile	Crocodylidae	D	attack
+reptile	Alligator mississippiensis	D	attack
+reptile	Melanosuchus niger	D	attack
+reptile	Varanidae	C	bite
+reptile	Alligatoridae	C	bite
+reptile	Gavialidae	C	bite
+reptile	Chelydridae	C	bite
+reptile	Scincidae	G	
+reptile	Gekkonidae	G	
+reptile	Agamidae	G	
+reptile	Lacertidae	G	
+reptile	Dactyloidae	G	
+reptile	Phrynosomatidae	G	
+reptile	Teiidae	G	
+reptile	Chamaeleonidae	G	
+reptile	Tropiduridae	G	
+reptile	Sphaerodactylidae	G	
+reptile	Emydidae	G	
+reptile	Liolaemidae	G	
+reptile	Diplodactylidae	G	
+reptile	Testudinidae	G	
+reptile	Phyllodactylidae	G	
+reptile	Geoemydidae	G	
+reptile	Anguidae	G	
+reptile	Kinosternidae	G	
+reptile	Gymnophthalmidae	G	
+reptile	Iguanidae	G	
+reptile	Cordylidae	G	
+reptile	Chelidae	G	
+reptile	Eublepharidae	G	
+reptile	Pygopodidae	G	
+reptile	Leiocephalidae	G	
+reptile	Carphodactylidae	G	
+reptile	Gerrhosauridae	G	
+reptile	Leiosauridae	G	
+reptile	Corytophanidae	G	
+reptile	Crotaphytidae	G	
+reptile	Amphisbaenidae	G	
+reptile	Cheloniidae	G	
+reptile	Xantusiidae	G	
+reptile	Diploglossidae	G	
+reptile	Polychrotidae	G	
+reptile	Opluridae	G	
+reptile	Dermochelyidae	G	
+reptile	Sphenodontidae	G	
+reptile	Blanidae	G	
+reptile	Boa	C	squeeze
+reptile	Malpolon	C	mild
+reptile	Boiga	C	mild
+reptile	Philodryas	C	mild
+reptile	Hydrodynastes	C	mild
+reptile	Telescopus	C	mild
+reptile	Leptodeira	C	mild
+reptile	Oxybelis	C	mild
+reptile	Ahaetulla	C	mild
+reptile	Heterodon	C	mild
+reptile	Homalopsidae	C	mild
+reptile	Trimorphodon	C	mild
+reptile	Psammophis	C	mild
+reptile	Tachymenis	C	mild
+reptile	Clelia	C	mild
+reptile	Macroprotodon	C	mild
+reptile	Thamnodynastes	C	mild
+reptile	Chrysopelea	C	mild
+reptile	Erythrolamprus	C	mild
+reptile	Alsophis	C	mild
+reptile	Borikenophis	C	mild
+arachnid	Latrodectus	D	venom
+arachnid	Loxosceles	D	venom
+arachnid	Phoneutria	D	venom
+arachnid	Atracidae	D	venom
+arachnid	Atrax	D	venom
+arachnid	Hadronyche	D	venom
+arachnid	Illawarra	D	venom
+arachnid	Sicarius	D	venom
+arachnid	Hexophthalma	D	venom
+arachnid	Steatoda	C	venom
+arachnid	Missulena	C	venom
+arachnid	Cheiracanthium	C	venom
+arachnid	Macrothele	C	venom
+arachnid	Theraphosidae	C	hairs
+arachnid	Araneae	G	
+arachnid	Opiliones	G	
+arachnid	Pseudoscorpiones	G	
+arachnid	Amblypygi	G	
+arachnid	Androctonus	D	sting
+arachnid	Leiurus	D	sting
+arachnid	Buthus	D	sting
+arachnid	Tityus	D	sting
+arachnid	Centruroides	D	sting
+arachnid	Mesobuthus	D	sting
+arachnid	Olivierus	D	sting
+arachnid	Parabuthus	D	sting
+arachnid	Hottentotta	D	sting
+arachnid	Hemiscorpius	D	sting
+arachnid	Scorpiones	C	sting
+arachnid	Ixodida	C	disease
+arachnid	Uropygi	C	spray
+arachnid	Solifugae	C	bite
+other	Chilopoda	C	venom
+other	Diplopoda	C	skin
+insect	Coleoptera	G	
+insect	Odonata	G	
+insect	Neuroptera	G	
+insect	Mantodea	G	
+insect	Phasmida	G	
+insect	Blattodea	G	
+insect	Orthoptera	G	
+insect	Trichoptera	G	
+insect	Dermaptera	G	
+insect	Ephemeroptera	G	
+insect	Plecoptera	G	
+insect	Mecoptera	G	
+insect	Psocodea	G	
+insect	Megaloptera	G	
+insect	Raphidioptera	G	
+insect	Zygentoma	G	
+insect	Hemiptera	G	
+insect	Diptera	G	
+insect	Tenthredinidae	G	
+insect	Cynipidae	G	
+insect	Vespidae	C	sting
+insect	Eumenidae	C	sting
+insect	Apidae	C	sting
+insect	Mutillidae	C	sting
+insect	Pompilidae	C	sting
+insect	Sphecidae	C	sting
+insect	Crabronidae	C	sting
+insect	Scoliidae	C	sting
+insect	Megachilidae	C	sting
+insect	Halictidae	C	sting
+insect	Andrenidae	C	sting
+insect	Colletidae	C	sting
+insect	Melittidae	C	sting
+insect	Solenopsis	C	sting
+insect	Paraponera	C	sting
+insect	Myrmecia	C	sting
+insect	Pogonomyrmex	C	sting
+insect	Odontomachus	C	sting
+insect	Dinoponera	C	sting
+insect	Tetraponera	C	sting
+insect	Pseudomyrmex	C	sting
+insect	Lonomia	D	hairs
+insect	Thaumetopoea	C	hairs
+insect	Ochrogaster	C	hairs
+insect	Megalopygidae	C	hairs
+insect	Limacodidae	C	hairs
+insect	Automeris	C	hairs
+insect	Hylesia	C	hairs
+insect	Hemileuca	C	hairs
+insect	Lymantria	C	hairs
+insect	Euproctis	C	hairs
+insect	Orgyia	C	hairs
+insect	Leucoma	C	hairs
+insect	Meloidae	C	skin
+insect	Paederus	C	skin
+insect	Anisomorpha	C	spray
+insect	Brachinus	C	spray
+insect	Culicidae	C	disease
+insect	Triatoma	C	disease
+insect	Panstrongylus	C	disease
+insect	Rhodnius	C	disease
+insect	Glossina	C	disease
+insect	Siphonaptera	C	disease
+insect	Pediculidae	C	disease
+insect	Phlebotomus	C	disease
+insect	Lutzomyia	C	disease
+insect	Reduviidae	C	bite
+insect	Cimicidae	C	bite
+insect	Belostomatidae	C	bite
+insect	Notonectidae	C	bite
+insect	Tabanidae	C	bite
+insect	Simuliidae	C	bite
+insect	Nymphalidae	G	
+insect	Papilionidae	G	
+insect	Pieridae	G	
+insect	Lycaenidae	G	
+insect	Hesperiidae	G	
+insect	Riodinidae	G	
+insect	Geometridae	G	
+insect	Crambidae	G	
+insect	Tortricidae	G	
+insect	Sphingidae	G	
+insect	Pyralidae	G	
+insect	Noctuidae	G	
+insect	Sesiidae	G	
+insect	Uraniidae	G	
+insect	Drepanidae	G	
+insect	Pterophoridae	G	
+insect	Choreutidae	G	
+insect	Camponotus	G	
+insect	Lasius	G	
+insect	Formica	G	
+insect	Polyrhachis	G	
+insect	Paratrechina	G	
+insect	Prenolepis	G	
+insect	Nylanderia	G	
+insect	Dorymyrmex	G	
+insect	Acronicta	C	hairs
+insect	Anthela	C	hairs
+insect	Dirphia	C	hairs
+insect	Brachyponera	C	sting
+insect	Myrmica	C	sting
+insect	Ectatomma	C	sting
+insect	Hippoboscidae	C	bite
+insect	Ceratopogonidae	C	bite
+insect	Naucoridae	C	bite
+insect	Stomoxys	C	bite
+insect	Morpho	U	
+other	Cubozoa	D	jelly
+mollusc	Cubozoa	D	jelly
+other	Chironex	D	jelly
+mollusc	Chironex	D	jelly
+other	Chiropsalmidae	D	jelly
+mollusc	Chiropsalmidae	D	jelly
+other	Carybdeidae	D	jelly
+mollusc	Carybdeidae	D	jelly
+other	Alatinidae	D	jelly
+mollusc	Alatinidae	D	jelly
+other	Tamoyidae	D	jelly
+mollusc	Tamoyidae	D	jelly
+other	Physalia	D	jelly
+mollusc	Physalia	D	jelly
+other	Scyphozoa	C	jelly
+mollusc	Scyphozoa	C	jelly
+other	Hydrozoa	C	jelly
+mollusc	Hydrozoa	C	jelly
+other	Milleporidae	C	jelly
+mollusc	Milleporidae	C	jelly
+other	Actiniaria	C	jelly
+mollusc	Actiniaria	C	jelly
+other	Glaucus	C	jelly
+mollusc	Glaucus	C	jelly
+other	Scleractinia	C	jelly
+mollusc	Scleractinia	C	jelly
+other	Palythoa	C	poison_touch
+mollusc	Palythoa	C	poison_touch
+other	Zoanthus	C	poison_touch
+mollusc	Zoanthus	C	poison_touch
+other	Toxopneustes	D	spine
+mollusc	Toxopneustes	D	spine
+other	Echinoidea	C	spine
+mollusc	Echinoidea	C	spine
+other	Acanthaster	C	spine
+mollusc	Acanthaster	C	spine
+other	Amphinomidae	C	spine
+mollusc	Amphinomidae	C	spine
+other	Asteroidea	G	
+mollusc	Asteroidea	G	
+other	Ascidiacea	G	
+mollusc	Ascidiacea	G	
+other	Ophiuroidea	G	
+mollusc	Ophiuroidea	G	
+other	Crinoidea	G	
+mollusc	Crinoidea	G	
+other	Conus	D	sting
+mollusc	Conus	D	sting
+other	Conidae	D	sting
+mollusc	Conidae	D	sting
+other	Hapalochlaena	D	venom
+mollusc	Hapalochlaena	D	venom
+other	Gastropoda	G	
+mollusc	Gastropoda	G	
+other	Bivalvia	G	
+mollusc	Bivalvia	G	
+other	Polyplacophora	G	
+mollusc	Polyplacophora	G	
+other	Cephalopoda	G	
+mollusc	Cephalopoda	G	
+mollusc	Lissachatina	C	parasite
+mollusc	Achatina	C	parasite
+mollusc	Pomacea	C	parasite
+fish	Synanceiidae	D	spine
+fish	Synanceia	D	spine
+fish	Scorpaenidae	C	spine
+fish	Pterois	C	spine
+fish	Scorpaena	C	spine
+fish	Trachinidae	C	spine
+fish	Siganidae	C	spine
+fish	Ariidae	C	spine
+fish	Plotosidae	C	spine
+fish	Acanthuridae	C	spine
+fish	Dasyatidae	C	spine
+fish	Urolophidae	C	spine
+fish	Urotrygonidae	C	spine
+fish	Potamotrygonidae	C	spine
+fish	Myliobatidae	C	spine
+fish	Tetraodontidae	D	poison_eat
+fish	Diodontidae	D	poison_eat
+fish	Ostraciidae	C	poison_eat
+fish	Carcharodon carcharias	D	attack
+fish	Galeocerdo cuvier	D	attack
+fish	Carcharhinus leucas	D	attack
+fish	Carcharhinidae	C	bite
+fish	Lamnidae	C	bite
+fish	Sphyrnidae	C	bite
+fish	Sphyraena	C	bite
+fish	Muraenidae	C	bite
+fish	Balistoides viridescens	C	bite
+fish	Torpedinidae	C	shock
+fish	Electrophorus	C	shock
+fish	Narcinidae	C	shock
+amphibian	Corythomantis	C	poison_touch
+amphibian	Physalaemus	U	
+amphibian	Phyllobates	D	poison_touch
+amphibian	Taricha	D	poison_eat
+amphibian	Dendrobatidae	C	poison_touch
+amphibian	Bufonidae	C	poison_touch
+amphibian	Salamandridae	C	poison_touch
+amphibian	Bombinatoridae	C	poison_touch
+amphibian	Mantella	C	poison_touch
+amphibian	Trachycephalus	C	poison_touch
+amphibian	Anura	G	
+amphibian	Caudata	G	
+amphibian	Gymnophiona	G	
+mammal	Ursidae	D	attack
+mammal	Panthera	D	attack
+mammal	Puma concolor	D	attack
+mammal	Hippopotamidae	D	attack
+mammal	Elephantidae	D	attack
+mammal	Syncerus caffer	D	attack
+mammal	Bison	D	attack
+mammal	Rhinocerotidae	D	attack
+mammal	Crocuta crocuta	D	attack
+mammal	Canis lupus	C	attack
+mammal	Canis latrans	C	attack
+mammal	Alces	C	attack
+mammal	Sus scrofa	C	attack
+mammal	Cervus canadensis	C	attack
+mammal	Macropus	C	attack
+mammal	Osphranter	C	attack
+mammal	Hydrurga leptonyx	C	attack
+mammal	Otariidae	C	attack
+mammal	Odobenidae	C	attack
+mammal	Bos	C	attack
+mammal	Equus	C	attack
+mammal	Tayassuidae	C	attack
+mammal	Mirounga	C	attack
+mammal	Chiroptera	C	rabies
+mammal	Procyonidae	C	rabies
+mammal	Mephitidae	C	rabies
+mammal	Vulpes	C	rabies
+mammal	Urocyon	C	rabies
+mammal	Carnivora	C	bite
+mammal	Primates	C	bite
+mammal	Canis lupus familiaris	C	bite
+mammal	Canis lupus dingo	C	bite
+mammal	Sarcophilus	C	bite
+mammal	Felis catus	G	
+mammal	Rodentia	G	
+mammal	Lagomorpha	G	
+mammal	Soricomorpha	G	
+mammal	Erinaceomorpha	G	
+mammal	Artiodactyla	G	
+mammal	Cetacea	G	
+mammal	Sirenia	G	
+mammal	Pilosa	G	
+mammal	Cingulata	G	
+mammal	Afrosoricida	G	
+mammal	Macroscelidea	G	
+mammal	Scandentia	G	
+mammal	Pholidota	G	
+mammal	Hyracoidea	G	
+mammal	Didelphimorphia	G	
+mammal	Dasyuromorphia	G	
+mammal	Peramelemorphia	G	
+mammal	Diprotodontia	G	
+mammal	Nycticebus	C	venom
+mammal	Xanthonycticebus	C	venom
+mammal	Ornithorhynchus anatinus	C	spur
+mammal	Blarina	C	bite
+mammal	Solenodon	C	bite
+bird	Casuarius	D	attack
+bird	Struthio	C	attack
+bird	Pitohui	C	poison_touch
+bird	Ifrita	C	poison_touch
+bird	group:bird	G	
+crustacean	Malacostraca	G	
+crustacean	Xanthidae	D	poison_eat
+plant	Aconitum	D	poison_eat
+plant	Atropa	D	poison_eat
+plant	Conium	D	poison_eat
+plant	Cicuta	D	poison_eat
+plant	Oenanthe crocata	D	poison_eat
+plant	Nerium	D	poison_eat
+plant	Cascabela	D	poison_eat
+plant	Cerbera	D	poison_eat
+plant	Ricinus	D	poison_eat
+plant	Abrus	D	poison_eat
+plant	Taxus	D	poison_eat
+plant	Colchicum	D	poison_eat
+plant	Gloriosa	D	poison_eat
+plant	Digitalis	D	poison_eat
+plant	Convallaria	D	poison_eat
+plant	Datura	D	poison_eat
+plant	Brugmansia	D	poison_eat
+plant	Hyoscyamus	D	poison_eat
+plant	Mandragora	D	poison_eat
+plant	Veratrum	D	poison_eat
+plant	Toxicoscordion	D	poison_eat
+plant	Zigadenus	D	poison_eat
+plant	Strychnos	D	poison_eat
+plant	Gelsemium	D	poison_eat
+plant	Daphne	D	poison_eat
+plant	Laburnum	D	poison_eat
+plant	Coriaria	D	poison_eat
+plant	Ageratina altissima	D	poison_eat
+plant	Delphinium	D	poison_eat
+plant	Nicotiana	D	poison_eat
+plant	Podophyllum	D	poison_eat
+plant	Dermatophyllum	D	poison_eat
+plant	Adonis	D	poison_eat
+plant	Actaea	D	poison_eat
+plant	Lathyrus sativus	D	poison_eat
+plant	Jatropha	D	poison_eat
+plant	Cycas	D	poison_eat
+plant	Cestrum	D	poison_eat
+plant	Hippomane mancinella	D	poison_touch
+plant	Solanum	C	poison_eat
+plant	Phytolacca	C	poison_eat
+plant	Rhododendron	C	poison_eat
+plant	Kalmia	C	poison_eat
+plant	Pieris	C	poison_eat
+plant	Narcissus	C	poison_eat
+plant	Hyacinthoides	C	poison_eat
+plant	Galanthus	C	poison_eat
+plant	Lantana	C	poison_eat
+plant	Ilex	C	poison_eat
+plant	Viscum	C	poison_eat
+plant	Phoradendron	C	poison_eat
+plant	Ipomoea	C	poison_eat
+plant	Iris	C	poison_eat
+plant	Mentha pulegium	C	poison_eat
+plant	Rheum	C	poison_eat
+plant	Helleborus	C	poison_eat
+plant	Ranunculus	C	poison_eat
+plant	Caltha	C	poison_eat
+plant	Clematis	C	poison_eat
+plant	Anemone	C	poison_eat
+plant	Pteridium	C	poison_eat
+plant	Jacobaea	C	poison_eat
+plant	Senecio	C	poison_eat
+plant	Robinia	C	poison_eat
+plant	Wisteria	C	poison_eat
+plant	Hedera	C	poison_eat
+plant	Ligustrum	C	poison_eat
+plant	Buxus	C	poison_eat
+plant	Euonymus	C	poison_eat
+plant	Paris	C	poison_eat
+plant	Lobelia	C	poison_eat
+plant	Asclepias	C	poison_eat
+plant	Melia	C	poison_eat
+plant	Sambucus	C	poison_eat
+plant	Aesculus	C	poison_eat
+plant	Zamia	C	poison_eat
+plant	Hyacinthus	C	poison_eat
+plant	Ornithogalum	C	poison_eat
+plant	Menispermum	C	poison_eat
+plant	Sanguinaria	C	poison_eat
+plant	Chelidonium	C	poison_eat
+plant	Karwinskia	C	poison_eat
+plant	Triadica	C	poison_eat
+plant	Physalis alkekengi	C	poison_eat
+plant	Bryonia	C	poison_eat
+plant	Tamus	C	poison_eat
+plant	Dioscorea communis	C	poison_eat
+plant	Symphoricarpos	C	poison_eat
+plant	Prunus laurocerasus	C	poison_eat
+plant	Lupinus	C	poison_eat
+plant	Crotalaria	C	poison_eat
+plant	Hypericum perforatum	C	poison_eat
+plant	Araceae	C	sap
+plant	Euphorbia	C	sap
+plant	Toxicodendron	C	skin
+plant	Metopium	C	skin
+plant	Urtica	C	skin
+plant	Dendrocnide	C	skin
+plant	Urera	C	skin
+plant	Laportea	C	skin
+plant	Girardinia	C	skin
+plant	Cnidoscolus	C	skin
+plant	Mucuna pruriens	C	skin
+plant	Opuntia	C	skin
+plant	Cylindropuntia	C	skin
+plant	Heracleum	C	sun
+plant	Pastinaca	C	sun
+plant	Ruta	C	sun
+plant	Dictamnus	C	sun
+plant	Ammi	C	sun
+plant	Solanum tuberosum	U	
+plant	Solanum lycopersicum	U	
+plant	Solanum melongena	U	
+plant	Ipomoea batatas	U	
+fungus	Amanita	D	poison_eat
+fungus	Galerina	D	poison_eat
+fungus	Gyromitra	D	poison_eat
+fungus	Lepiota	D	poison_eat
+fungus	Cortinarius rubellus	D	poison_eat
+fungus	Cortinarius orellanus	D	poison_eat
+fungus	Cortinarius orellanosus	D	poison_eat
+fungus	Cortinarius	D	poison_eat
+fungus	Inocybe	D	poison_eat
+fungus	Inosperma	D	poison_eat
+fungus	Pseudosperma	D	poison_eat
+fungus	Clitocybe	D	poison_eat
+fungus	Paxillus	D	poison_eat
+fungus	Pholiotina	D	poison_eat
+fungus	Conocybe	D	poison_eat
+fungus	Podostroma	D	poison_eat
+fungus	Trichoderma cornu-damae	D	poison_eat
+fungus	Pleurocybella	D	poison_eat
+fungus	Trogia venenata	D	poison_eat
+fungus	Tricholoma equestre	D	poison_eat
+fungus	Chlorophyllum	C	poison_eat
+fungus	Entoloma	C	poison_eat
+fungus	Omphalotus	C	poison_eat
+fungus	Hypholoma	C	poison_eat
+fungus	Hebeloma	C	poison_eat
+fungus	Coprinopsis atramentaria	C	poison_eat
+fungus	Scleroderma	C	poison_eat
+fungus	Psilocybe	C	poison_eat
+fungus	Gymnopilus	C	poison_eat
+fungus	Panaeolus	C	poison_eat
+fungus	Mycena pura	C	poison_eat
+fungus	Hapalopilus	C	poison_eat
+fungus	Echinoderma	C	poison_eat
+fungus	Tricholoma	C	poison_eat
+fungus	Rubroboletus	C	poison_eat
+fungus	Russula emetica	C	poison_eat
+fungus	Agaricus xanthodermus	C	poison_eat
+fungus	Lactarius torminosus	C	poison_eat

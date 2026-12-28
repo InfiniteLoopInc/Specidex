@@ -717,7 +717,7 @@ private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBac
                     Text(emojiOf(sp), fontSize = 64.sp, modifier = Modifier.alpha(0.35f))
                 }
                 val danger = remember(sp.id) { engine.dangers.of(sp) }
-                if (sp.rarity != Rarity.SECRET) DangerStrip(danger)
+                if (sp.rarity != Rarity.SECRET) CardDangerStrip(danger)
                 Spacer(Modifier.height(12.dp))
                 Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                 Text(sp.sci, fontStyle = FontStyle.Italic, color = Muted)
@@ -725,7 +725,7 @@ private fun PreviewScreen(sp: Species, engine: Engine, tracking: Tracking, onBac
                 Spacer(Modifier.height(10.dp))
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 if (sp.countries.isNotEmpty()) InfoLine("Seen in", "${sp.countries.size} countries")
-                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger)
+                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger, caught = false)
                 FunFactBox(engine.db, sp)
                 Spacer(Modifier.height(10.dp))
                 Text(sp.summary, color = MaterialTheme.colorScheme.onSurface, lineHeight = 21.sp)
@@ -1451,7 +1451,7 @@ private fun CardScreen(
                     Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp))
                 )
                 val danger = remember(sp.id) { engine.dangers.of(sp) }
-                if (sp.rarity != Rarity.SECRET) DangerStrip(danger)
+                if (sp.rarity != Rarity.SECRET) CardDangerStrip(danger)
                 Spacer(Modifier.height(12.dp))
                 Text(sp.common, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
                 c.variant?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) }
@@ -1464,7 +1464,7 @@ private fun CardScreen(
                 iucnName(sp.iucn)?.let { InfoLine("Conservation", it) }
                 sp.occ?.let { InfoLine("Recorded sightings", "%,d".format(it)) }
 
-                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger)
+                if (sp.rarity != Rarity.SECRET) SafetyPanel(sp, danger, caught = true)
                 FunFactBox(engine.db, sp)
 
                 Spacer(Modifier.height(10.dp))

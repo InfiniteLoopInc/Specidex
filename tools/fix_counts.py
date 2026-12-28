@@ -65,7 +65,7 @@ def main():
     for i, e in sp.items():
         if i in skip or len(i.split()) != 2 or not e["occ"]:
             continue
-        if (e["rank"] not in FINE and e["rank"]) or e["occ"] > 60_000_000 or (e["occ"] > 5_000_000 and everywhere[e["occ"]] >= 2):
+        if (e["rank"] not in FINE and e["rank"]) or e["occ"] > 60_000_000 or (e["occ"] > 5_000_000 and (everywhere[e["occ"]] >= 2 or odd(i, e["occ"]))):
             whole.append(i)
         elif same[e["group"], e["occ"]] >= 2 and e["occ"] > 2000 and odd(i, e["occ"]):
             lumped.append(i)
@@ -74,7 +74,7 @@ def main():
     for i in whole + lumped:
         e = sp[i]
         n = (counted.get(i) or [0])[0]
-        if n and n != e["occ"] and not odd(i, n):
+        if n and n != e["occ"] and not odd(i, n) and n >= seen(i) / 2:  # far fewer than iNaturalist alone: still split over two names
             how["GBIF under its own name"] += 1
         elif seen(i):
             n = round(seen(i) * normal[e["group"]])
@@ -95,22 +95,28 @@ def main():
             how["family added"] += 1
         if not e.get("countries") and i in counted:
             e["countries"] = counted[i][1]
+    groups = []
     for i, e in sp.items():  # "Coucal", "Isopod": the sum of their species
         if len(i.split()) == 1 and (e["occ"] or 0) > 60_000_000:
             parts = [x["occ"] or 0 for j, x in sp.items() if len(j.split()) == 2 and i in (j.split()[0], x["family"], x["order"], x["class"])]
             e["occ"] = sum(parts) or None
+            groups.append(i)
             print(f"  {i} ({e['common']}): {before[i][1]:,} -> {e['occ'] or 0:,}")
     print(dict(how))
     b.assign_rarity(sp, b.LONG_CUTS)
     T, touched = b.TIERS, set(whole) | set(lumped)
     moved = [i for i in sp if sp[i]["rarity"] != before[i][0]]
+    races = {i for i in sp if len(i.split()) == 3 and " ".join(i.split()[:2]) in touched}
+    for i in moved:  # species near a border whose own numbers didn't change keep their rarity
+        if i not in touched | races:
+            sp[i]["rarity"] = before[i][0]
     print("repaired species:", {f"{T[a]} -> {T[c]}": n for (a, c), n in Counter((before[i][0], sp[i]["rarity"]) for i in touched).most_common()})
-    print(f"others that shift a tier because the rankings moved: {sum(i not in touched for i in moved)}")
+    print(f"others near a border, left as they were: {sum(i not in touched for i in moved)}")
     for title, ids in (("whole", whole), ("relative", lumped)):
         for i in sorted(ids, key=lambda i: -(before[i][1] or 0))[:70]:
             e = sp[i]
             print(f"  {title}: {i} ({e['common']}, {e['group']}, {e['family']}): {before[i][1]:,} -> {e['occ'] or 0:,} (iNat {seen(i):,}), {e['iucn']}, {T[before[i][0]]} -> {T[e['rarity']]}")
-    print("others:", [(i, T[before[i][0]], T[sp[i]["rarity"]]) for i in moved if i not in touched][:40])
+    print("others:", [(i, T[before[i][0]], T[sp[i]["rarity"]]) for i in races if sp[i]["rarity"] != before[i][0]])
     left = sorted(((e["occ"], i) for i, e in sp.items() if e["occ"]), reverse=True)[:12]
     print("most seen now:", left)
     path.write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")))

@@ -74,6 +74,14 @@ say "4a. Danger: a ladybird, a viper, a grass snake and a fly agaric"
 danger() { text | grep -q "$1"; }
 check "ladybird again" 'identify photo.jpg "Coccinella septempunctata"'
 check "ladybird is not known to be dangerous" 'danger "Not known to be dangerous"'
+catchit() { adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"; sleep 6; }
+panel() { for n in 1 2 3 4; do danger "text=\"Safety\"" && break; adb shell input swipe 160 460 160 250 600; sleep 2; done; adb shell input swipe 160 420 160 250 600; sleep 2; }
+catchit; panel; shot firstgreen
+check "first green card is open" 'danger "We know of no serious"'
+identify photo.jpg "Coccinella septempunctata"; catchit; panel; shot secondgreen
+check "second green card is closed" 'danger "text=\"Safety\"" && ! danger "We know of no serious"'
+tap "Safety"; sleep 2; shot tapped
+check "a tap opens it" 'danger "We know of no serious"'
 check "viper" 'identify viper.jpg "Vipera"'
 check "viper is dangerous" 'danger "text=\"Dangerous\""'; shot viper
 adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"; sleep 6; shot vipercard1

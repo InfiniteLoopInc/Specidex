@@ -1,7 +1,9 @@
 package com.infiniteloopinc.specidex.ui
 
 import androidx.compose.foundation.background
+import android.content.Context
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,15 +15,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,22 +104,52 @@ fun LookalikeWarning(l: Lookalike) {
     }
 }
 
-/** What the danger is, when it happens and what to do then. */
+/** On a card, only a real warning gets the strip under the photo: the rest is one tap away in the Safety bar. */
 @Composable
-fun SafetyPanel(sp: Species, danger: Danger) {
+fun CardDangerStrip(danger: Danger) {
+    if (danger.level >= DangerLevel.CARE) DangerStrip(danger)
+}
+
+/** Whether the player has had the "nothing known" kinds of safety text explained once. */
+private object SafetySeen {
+    private fun prefs(context: Context) = context.getSharedPreferences("specidex", Context.MODE_PRIVATE)
+    fun has(context: Context, level: DangerLevel) = prefs(context).getBoolean("safetySeen_" + level.name, false)
+    fun mark(context: Context, level: DangerLevel) = prefs(context).edit().putBoolean("safetySeen_" + level.name, true).apply()
+}
+
+/**
+ * What the danger is, when it happens and what to do then. Warnings are always open. Without one, it's a bar that
+ * opens with a tap, except on the first caught card of its kind ([caught]).
+ */
+@Composable
+fun SafetyPanel(sp: Species, danger: Danger, caught: Boolean) {
     val color = danger.level.color
+    val context = LocalContext.current
+    val warning = danger.level >= DangerLevel.CARE
+    var open by rememberSaveable(sp.id) { mutableStateOf(warning || caught && !SafetySeen.has(context, danger.level)) }
+    LaunchedEffect(sp.id) { if (caught && !warning) SafetySeen.mark(context, danger.level) }
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = 12.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(color.copy(alpha = 0.10f))
+            .then(if (warning) Modifier else Modifier.clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open })
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(danger.level.icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
             Text("  Safety", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color)
+            if (!warning) {
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null, tint = color, modifier = Modifier.size(20.dp),
+                )
+            }
         }
+        if (!open) return@Column
+        if (!warning) Text(danger.level.label, color = color, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
         if (danger.kind != DangerKind.NONE) {
             Part("How serious is it?", danger.risk)
             Part("What it does", danger.kind.how)

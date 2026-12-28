@@ -34,7 +34,7 @@ DOMESTIC = {
     "Canis lupus familiaris", "Felis catus", "Gallus gallus domesticus", "Bos taurus",
     "Ovis aries", "Equus caballus", "Sus scrofa domesticus", "Oryctolagus cuniculus",
     "Cavia porcellus", "Mesocricetus auratus", "Carassius auratus", "Apis mellifera",
-    "Columba livia",
+    "Columba livia", "Capra hircus",
     # farm and pet forms that GBIF hardly counts apart from their wild species
     "Anas platyrhynchos domesticus", "Anser anser domesticus", "Anser cygnoides domesticus",
     "Cairina moschata domestica", "Columba livia domestica",
@@ -419,7 +419,7 @@ def assign_rarity(species, cuts=(0.04, 0.12, 0.30, 0.60)):
                     hi = mid
             frac = lo / max(1, len(vals))
             tier = 0
-            for t, c in enumerate(cuts):
+            for t, c in enumerate((*cuts[:3], GROUP_COMMON.get(s["group"], cuts[3]))):
                 if frac < c:
                     tier = 4 - t
                     break
@@ -468,6 +468,8 @@ def wild_only(species):
 # ---------------------------------------------------------------- the longer list
 # The longer list (50,000) reaches much further into seldom-seen species, so a smaller share of it is Common.
 LONG_CUTS = (0.05, 0.30, 0.70, 0.90)
+# Mammals are few and well recorded: with the shared cut even wolves and bears were Common.
+GROUP_COMMON = {"mammal": 0.96}
 
 
 def sightings(key):
@@ -623,13 +625,18 @@ def main():
         sys.exit(1)
 
 
-def rerate(path):
+def rerate(path, group=None):
     """Applies the rarity rules to finished card data, without looking every species up again."""
     db = json.loads(Path(path).read_text())
     species = db["species"]
     before = {i: (s["rarity"], s["occ"], len(s.get("countries") or [])) for i, s in species.items()}
-    wild_only(species)
+    if not group:
+        wild_only(species)
     assign_rarity(species, LONG_CUTS)
+    if group:  # only this group's rule changed: species near a border in other groups, or lower down, stay as they were
+        for i, s in species.items():
+            if s["group"] != group or before[i][0] != 0 or " " not in i:
+                s["rarity"] = before[i][0]
     changed = [i for i in species if species[i]["rarity"] != before[i][0]]
     print(f"{len(changed)} species change rarity")
     for i in dict.fromkeys([*WILD, *changed]):

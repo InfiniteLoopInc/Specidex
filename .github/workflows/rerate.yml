@@ -2,7 +2,12 @@ name: Rerate species
 
 # Run from the Actions tab when only the rarity rules change (tools/build_species_data.py): applies them to the
 # published card data in a minute, without looking up all species again. Then build the app.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Only this group (e.g. mammal); empty for all
+        default: ""
 
 permissions:
   contents: write
@@ -17,6 +22,6 @@ jobs:
       - run: |
           gh release download models -p species.json
           cp species.json before_rerate_species.json
-          python3 -c "import sys; sys.path.insert(0, 'tools'); import build_species_data as b; b.rerate('species.json')"
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import build_species_data as b; b.rerate('species.json', '${{ inputs.group }}' or None)"
           ls -la species.json
           gh release upload models before_rerate_species.json species.json --clobber

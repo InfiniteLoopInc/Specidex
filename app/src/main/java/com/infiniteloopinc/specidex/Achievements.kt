@@ -38,7 +38,10 @@ object Achievements {
 
     val all: List<Achievement> = listOf(
         item(AchievementGroup.COLLECTION, AvatarSlot.PAL, "beetle"),
-        item(AchievementGroup.COLLECTION, AvatarSlot.OUTFIT, "labcoat"),
+        item(AchievementGroup.COLLECTION, AvatarSlot.OUTFIT, "labcoat").copy(reward = "Lab coat and Laurel wreath"),
+        item(AchievementGroup.COLLECTION, AvatarSlot.PAL, "chameleon"),
+        item(AchievementGroup.COLLECTION, AvatarSlot.GEAR, "satchel")
+            .copy(goal = "Catch one of each: mammal, bird, reptile, amphibian, fish, insect, spider or scorpion, crustacean, snail or other mollusc, plant and fungus"),
         back(AchievementGroup.LEGENDARY, "goldleaf", "Living legend"),
         back(AchievementGroup.LEGENDARY, "snowleopard", "Ghost of the mountains"),
         back(AchievementGroup.LEGENDARY, "coelacanth", "Living fossil"),

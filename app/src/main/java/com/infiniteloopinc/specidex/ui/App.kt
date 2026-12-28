@@ -1025,7 +1025,7 @@ private fun IdentifyScreen(
                     Spacer(Modifier.height(16.dp))
                     Text("🤔  Not sure what this is", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                     Text(
-                        "Mark where it is, add a photo from another angle, or get closer and start over.",
+                        "Don't touch or eat it. Mark where it is, add a photo from another angle, or zoom in and start over.",
                         color = Muted, modifier = Modifier.padding(vertical = 8.dp)
                     )
                     remember(r) { dangerOf(engine, r).second }?.let { LookalikeWarning(it); Spacer(Modifier.height(10.dp)) }
@@ -1064,7 +1064,7 @@ private fun IdentifyScreen(
                     if (!r.exact) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Couldn't tell the exact species. Marking it, a second photo or a closer one can catch it properly.",
+                            "Couldn't tell the exact species. Marking it, a second photo or zooming in can catch it properly.",
                             color = Muted, fontSize = 13.sp,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1310,7 +1310,7 @@ private fun PendingScreen(
                 ) { Text("🔄  Rescan", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 cand == null -> {
                     Text(
-                        "Still can't identify this one. Mark it in the photo to try again, or leave it here for a future update.",
+                        "Still can't identify this one, so don't touch or eat it. Mark it in the photo to try again, or leave it here for a future update.",
                         color = Muted, modifier = Modifier.padding(vertical = 8.dp),
                     )
                     remember(r) { dangerOf(engine, r).second }?.let { LookalikeWarning(it) }

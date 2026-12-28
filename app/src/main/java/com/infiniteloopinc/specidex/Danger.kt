@@ -129,8 +129,8 @@ class Dangers(private val table: Map<String, Danger>, private val species: () ->
             .map { it to of(it.species) }
             .filter { (sp, d) ->
                 d.level > own && (d.level == DangerLevel.DANGEROUS ||
-                    // milder ones only when they're the same kind of thing as the answer
-                    d.level == DangerLevel.CARE && sp.species.group == answer?.group)
+                    // milder ones only when they're the same kind of thing as the answer; "could be a pig" helps nobody
+                    d.level == DangerLevel.CARE && sp.species.group == answer?.group && answer.group != "mammal")
             }
             .maxWithOrNull(compareBy({ it.second.level }, { it.first.score }))
             ?.let { (c, d) -> Lookalike(c.species, d) }

@@ -26,6 +26,8 @@ memory() { sh_ dumpsys meminfo $P | grep -E "TOTAL PSS|Native Heap  |Java Heap|\
 put() { adb push "$1" /data/local/tmp/f >/dev/null; adb shell "cp /data/local/tmp/f $D/$2 && chown \$(stat -c %u:%g $D/files) $D/$2 && restorecon $D/$2"; }
 
 adb root; sleep 5; adb wait-for-device
+adb shell settings put global hide_error_dialogs 1 # "Pixel Launcher isn't responding" would cover the app
+sleep 30; adb shell input keyevent HOME
 say "1. The released version"
 adb install -g old.apk; launch; ready; sleep 5; memory
 sh_ "ls -la $D/no_backup"; stop

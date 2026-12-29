@@ -1,7 +1,7 @@
 package com.infiniteloopinc.specidex
 
 enum class AchievementGroup(val label: String) {
-    COLLECTION("Collection"), LEGENDARY("Legendary finds"), BIRDS("Birds"), SNAKES("Snakes"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"), PLANTS("Plants"),
+    COLLECTION("Collection"), LEGENDARY("Legendary finds"), BIRDS("Birds"), SNAKES("Snakes and amphibians"), SPIDERS("Spiders"), SEA("Sea life"), BEES("Bees"), BUTTERFLIES("Butterflies"), FUNGI("Fungi"), PLANTS("Plants"),
     TIME("Day and night"), EXPLORING("Exploring"), SECRET("Secret"),
 }
 
@@ -49,6 +49,9 @@ object Achievements {
         item(AchievementGroup.BIRDS, AvatarSlot.GEAR, "binoculars"),
         back(AchievementGroup.BIRDS, "flock", "Ornithologist"),
         back(AchievementGroup.SNAKES, "snakes", "Snake charmer"),
+        back(AchievementGroup.SNAKES, "treefrog", "Leap of faith"),
+        back(AchievementGroup.SPIDERS, "orbweb", "Web master"),
+        back(AchievementGroup.SEA, "octopus", "Deep diver"),
         item(AchievementGroup.BEES, AvatarSlot.HAT, "veil"),
         back(AchievementGroup.BEES, "honeycomb", "Honey hunter"),
         item(AchievementGroup.BEES, AvatarSlot.PAL, "bee"),

@@ -30,6 +30,8 @@ class SpeciesDb(
     val models: Map<String, List<LabelRef?>>,
     val species: Map<String, Species>,
     private val familyFacts: Map<String, String> = emptyMap(),
+    /** Scientific names of animals that live in the sea and not in fresh water (from WoRMS, tools/marine.py). */
+    val seaCreatures: Set<String> = emptySet(),
 ) {
     /** Catchable species (exact species, not broad groups) for each country code. */
     val byCountry: Map<String, List<Species>> by lazy {
@@ -107,7 +109,8 @@ class SpeciesDb(
                 android.util.Log.e("Specidex", "Could not read the species data", e)
                 return SpeciesDb(emptyMap(), emptyMap())
             }
-            return SpeciesDb(models, species, familyFacts)
+            val sea = context.assets.open("sea.txt").bufferedReader().useLines { lines -> lines.filter { it.isNotBlank() }.toHashSet() }
+            return SpeciesDb(models, species, familyFacts, sea)
         }
 
         private inline fun JsonReader.eachField(read: (String) -> Unit) {

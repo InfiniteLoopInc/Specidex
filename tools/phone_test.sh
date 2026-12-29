@@ -159,8 +159,12 @@ G = ["mammal", "bird", "reptile", "amphibian", "fish", "insect", "arachnid", "cr
 ok = [(i, e) for i, e in S.items() if e["rank"] == "SPECIES" and len(i.split()) == 2]
 pick = [next(i for i, e in ok if e["group"] == g) for g in G] + [next(i for i, e in ok if e["rarity"] == r) for r in range(5)]
 snakes = ["Python regius", "Pantherophis guttatus", "Boa constrictor", "Lampropeltis californiae", "Heterodon nasicus", "Naja naja", "Morelia viridis", "Micrurus carvalhoi"]
-not_snakes = [i for i, _ in ok if S[i]["group"] != "reptile"]
-pick = list(dict.fromkeys([p for p in pick if S[p]["group"] != "reptile"] + snakes + [i for i, e in ok if e["group"] == "bird"][:50] + not_snakes[:200]))[:130]
+sea = set(open("app/src/main/assets/sea.txt").read().split("\n"))
+new = [i for i, e in ok if e["group"] == "amphibian"][:8] + [i for i, e in ok if e["order"] == "Araneae"][:10]
+extra = [i for i, _ in ok if i in sea and S[i]["group"] in ("fish", "mollusc", "other")][:14]
+not_snakes = [i for i, _ in ok if S[i]["group"] not in ("reptile", "amphibian", "arachnid") and i not in sea]
+pick = [next(i for i in not_snakes if S[i]["group"] == g) for g in G if g not in ("reptile", "amphibian", "arachnid")] + [next(i for i in not_snakes if S[i]["rarity"] == r) for r in range(5)]
+pick = list(dict.fromkeys([p for p in pick if S[p]["group"] not in ("reptile", "amphibian", "arachnid") and p not in sea] + snakes + new + extra + [i for i, e in ok if e["group"] == "bird"][:50] + not_snakes[:200]))[:150]
 P = [10, 25, 60, 150, 400]
 json.dump([dict(id="a", speciesId=s, variant=None, time=1790000000000 + k * 1000, photo="$D/files/catches/a.jpg", thumb="$D/files/catches/a_t.jpg", points=P[S[s]["rarity"]], confidence=0.9, cover=False) | dict(id="x%d" % k) for k, s in enumerate(pick)], open("many.json", "w"))
 json.dump(dict(body="f", skin="#C98B62", hairColor="#2B1D14", hair="bob", beard="none", face="smile", outfit="labcoat", hat="laurel", gear="satchel", companion="chameleon"), open("avatar.json", "w"))
@@ -177,7 +181,10 @@ check "Centurion earned" 'echo "$A" | grep -q "Unlocked: Lab coat and Laurel wre
 check "Full spectrum earned" 'echo "$A" | grep -q "Unlocked: Rainbow chameleon"'
 check "A bit of everything earned" 'echo "$A" | grep -q "Unlocked: Explorer"'
 adb shell input keyevent BACK; sleep 2; menu; tap "Your explorer"; sleep 3; shot explorer1; tap "Outfits"; sleep 2; shot explorer2; tap "Hats"; sleep 2; shot explorer3; tap "Pals"; sleep 2; shot explorer4
-adb shell input keyevent BACK; sleep 2; menu; tap "Achievements"; sleep 3; A=""; for n in 1 2 3 4 5 6 7 8; do A="$A$(text)"; adb shell input swipe 160 520 160 260 600; sleep 2; done
+adb shell input keyevent BACK; sleep 2; menu; tap "Achievements"; sleep 3; A=""; for n in 1 2 3 4 5 6 7 8 9 10; do A="$A$(text)"; adb shell input swipe 160 520 160 260 600; sleep 2; done
+check "tree frog earned with 8" 'echo "$A" | grep -q "Unlocked: Tree frog card back"'
+check "orb weaver earned with 10" 'echo "$A" | grep -q "Unlocked: Orb weaver card back"'
+check "octopus not earned with 14" 'echo "$A" | grep -q "14 of 15"'
 check "great flock earned" 'echo "$A" | grep -q "Unlocked: The great flock card back"'
 check "snake pit earned" 'echo "$A" | grep -q "Unlocked: Snake pit card back"'
 adb shell input keyevent BACK; sleep 2; menu; tap "Card backs"; sleep 5; shot backs1; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs2; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs3

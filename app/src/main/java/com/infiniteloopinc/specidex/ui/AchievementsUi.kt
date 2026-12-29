@@ -76,6 +76,7 @@ fun AchievementsScreen(stats: CatchStats?, onBack: () -> Unit) {
 private fun AchievementRow(a: Achievement, stats: CatchStats?) {
     val done = a.done(stats)
     val hidden = a.secret && !done
+    val teaser = if (hidden && stats != null) a.teaser(stats) else null
     val green = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -88,13 +89,13 @@ private fun AchievementRow(a: Achievement, stats: CatchStats?) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (hidden) "???" else a.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                if (hidden) teaser?.first ?: "???" else a.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
             )
             if (done) Icon(Icons.Filled.CheckCircle, contentDescription = "Earned", tint = green, modifier = Modifier.size(20.dp))
             else if (!hidden) Text("${a.progress(stats)} of ${a.target}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted)
         }
-        Text(if (hidden) "Keep exploring to find out" else a.goal, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+        Text(if (hidden) teaser?.second ?: "Keep exploring to find out" else a.goal, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
         if (!hidden) {
             if (!done) {
                 Spacer(Modifier.height(8.dp))

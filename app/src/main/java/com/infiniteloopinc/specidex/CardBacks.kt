@@ -45,6 +45,10 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val nightSpecies = speciesCaughtAt { it >= 22 || it < 4 }
     val dawnSpecies = speciesCaughtAt { it in 4..6 }
     val curios = catches.filter { it.speciesId.startsWith(Secrets.PREFIX) }.map { it.speciesId }.distinct().size
+    /** See [DragonEgg]. */
+    val eggFound = catches.any { it.speciesId in DragonEgg.CURIOS }
+    val eggCracks = listOf(species.any(DragonEgg::isTree), species.any(DragonEgg::isFlower), species.any(DragonEgg::isKin)).count { it }
+    val eggHatched get() = DragonEgg.kept || eggFound && eggCracks == 3
     val totalSpecies = species.size
     /** How many of the five rarities, Common to Legendary. */
     val rarities = species.map { it.rarity }.filter { it != Rarity.SECRET }.distinct().size

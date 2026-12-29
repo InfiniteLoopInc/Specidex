@@ -97,6 +97,25 @@ private const val MOUSTACHE = "M82 108 Q92 100 100 105 Q108 100 118 108 Q108 113
 private const val JAW = "M56 100 Q60 142 100 142 Q140 142 144 100 Q138 122 120 126 Q100 120 80 126 Q62 122 56 100 Z"
 
 /** Draws the explorer in a 200 × 240 space (200 × 186 when only the chest up is shown). */
+/** The Tiny dragon pal, sitting around (34, 200): also used when it hatches. */
+internal fun DrawScope.drawTinyDragon() {
+    val dark = Color(0xFF1D2A2E)
+    val wing = Color(0xFF8E7CC3)
+    fill("M26 204 Q16 184 2 178 Q6 187 0 194 Q8 194 9 202 Q15 200 18 208 Z", wing)
+    fill("M42 204 Q52 184 66 178 Q62 187 68 194 Q60 194 59 202 Q53 200 50 208 Z", wing)
+    stroke("M26 204 Q16 186 2 178 M42 204 Q52 186 66 178", Color(0xFF6A58A3), 2.5f)
+    stroke("M46 216 Q64 226 70 212", Color(0xFF52B788), 6f)
+    fill("M65 213 L71 202 L76 214 Z", Color(0xFFFFD166))
+    oval(34f, 209f, 16f, 16f, Color(0xFF52B788)); oval(34f, 213f, 10f, 10f, Color(0xFFB7E4C7))
+    oval(25f, 224f, 6f, 3.5f, Color(0xFF3E9B70)); oval(43f, 224f, 6f, 3.5f, Color(0xFF3E9B70))
+    fill("M22 176 L18 162 L30 171 Z M46 176 L50 162 L38 171 Z", Color(0xFFFFD166))
+    circ(34f, 183f, 15f, Color(0xFF52B788))
+    oval(34f, 189f, 9f, 6f, Color(0xFFB7E4C7))
+    circ(28f, 181f, 3f, dark); circ(40f, 181f, 3f, dark)
+    circ(29f, 180f, 1f, Color.White); circ(41f, 180f, 1f, Color.White)
+    stroke("M30 190 Q34 193 38 190", dark, 1.8f)
+}
+
 private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     val skin = hex(look.skin)
     val hair = hex(look.hairColor)
@@ -434,22 +453,7 @@ private fun DrawScope.drawExplorer(look: AvatarLook, bust: Boolean) {
     val palScale = if (bust) 0.68f else 1f
     translate(palX, palY) { scale(palScale, palScale, Offset(34f, 225f)) {
         when (look.companion) {
-            "dragon" -> {
-                val wing = Color(0xFF8E7CC3)
-                fill("M26 204 Q16 184 2 178 Q6 187 0 194 Q8 194 9 202 Q15 200 18 208 Z", wing)
-                fill("M42 204 Q52 184 66 178 Q62 187 68 194 Q60 194 59 202 Q53 200 50 208 Z", wing)
-                stroke("M26 204 Q16 186 2 178 M42 204 Q52 186 66 178", Color(0xFF6A58A3), 2.5f)
-                stroke("M46 216 Q64 226 70 212", Color(0xFF52B788), 6f)
-                fill("M65 213 L71 202 L76 214 Z", Color(0xFFFFD166))
-                oval(34f, 209f, 16f, 16f, Color(0xFF52B788)); oval(34f, 213f, 10f, 10f, Color(0xFFB7E4C7))
-                oval(25f, 224f, 6f, 3.5f, Color(0xFF3E9B70)); oval(43f, 224f, 6f, 3.5f, Color(0xFF3E9B70))
-                fill("M22 176 L18 162 L30 171 Z M46 176 L50 162 L38 171 Z", Color(0xFFFFD166))
-                circ(34f, 183f, 15f, Color(0xFF52B788))
-                oval(34f, 189f, 9f, 6f, Color(0xFFB7E4C7))
-                circ(28f, 181f, 3f, dark); circ(40f, 181f, 3f, dark)
-                circ(29f, 180f, 1f, Color.White); circ(41f, 180f, 1f, Color.White)
-                stroke("M30 190 Q34 193 38 190", dark, 1.8f)
-            }
+            "dragon" -> drawTinyDragon()
             "chameleon" -> {
                 stroke("M16 214 Q2 212 4 200 Q7 191 15 194 Q20 199 14 203", Color(0xFFB36BFF), 5.5f)
                 stroke("M20 218 L17 226 M44 218 L47 226", Color(0xFF3E9B70), 6f)
@@ -595,6 +599,10 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
                 Text("Hairstyle", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
             TileGrid(shown, look, bust) { look = it }
+            if (tab == AvatarSlot.PAL && stats != null && stats.eggFound && !stats.eggHatched) {
+                EggTile(stats.eggCracks)
+                Spacer(Modifier.height(10.dp))
+            }
             if (shown.size < items.size) {
                 Text(
                     "Earn more items from achievements.",

@@ -135,7 +135,7 @@ object AvatarItems {
         AvatarItem(AvatarSlot.PAL, "beetle", "Beetle", "Naturalist: 50 species", 50) { it.totalSpecies },
         AvatarItem(AvatarSlot.PAL, "chameleon", "Rainbow chameleon", "Full spectrum: one species of every rarity, from Common to Legendary", 5) { it.rarities },
         AvatarItem(AvatarSlot.PAL, "bee", "Bumblebee", "Queen bee: 15 bee species", 15) { it.bees },
-        AvatarItem(AvatarSlot.PAL, "dragon", "Tiny dragon", "Curator: find every curio", Secrets.all.size) { it.curios },
+        AvatarItem(AvatarSlot.PAL, "dragon", "Tiny dragon", "Dragon keeper: hatch the mysterious egg", 1) { if (it.eggHatched) 1 else 0 },
     )
 
     fun of(slot: AvatarSlot) = all.filter { it.slot == slot }

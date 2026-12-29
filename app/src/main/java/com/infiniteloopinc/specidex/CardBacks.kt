@@ -98,7 +98,7 @@ object CardBacks {
         CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1, secret = true) { it.snowLeopard },
         CardBack("coelacanth", "Coelacanth", "Catch a Legendary fish", 1, secret = true) { it.legendaryFish },
         CardBack("flock", "The great flock", "Catch 50 bird species", 50) { it.birds },
-        CardBack("snakes", "Snake pit", "Catch 8 snake species. Snakes in zoos and reptile houses count!", 8) { it.snakes },
+        CardBack("snakes", "Snake pit", "Catch 8 snake species", 8) { it.snakes },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
         CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },

@@ -15,6 +15,8 @@ data class Achievement(
     val target: Int,
     /** The reward is a hidden card back, so it isn't named until it's earned. */
     val hiddenReward: Boolean = false,
+    /** What a secret one shows, name and text, once the player is on its trail. */
+    val teaser: (CatchStats) -> Pair<String, String>? = { null },
     val count: (CatchStats) -> Int,
 ) {
     val secret get() = group == AchievementGroup.SECRET
@@ -33,7 +35,7 @@ object Achievements {
 
     private fun back(group: AchievementGroup, key: String, name: String): Achievement {
         val b = CardBacks.all.first { it.key == key }
-        return Achievement(group, name, b.goal, "${b.name} card back", b.target, b.secret, b.count)
+        return Achievement(group, name, b.goal, "${b.name} card back", b.target, b.secret, count = b.count)
     }
 
     val all: List<Achievement> = listOf(
@@ -69,7 +71,10 @@ object Achievements {
         item(AchievementGroup.EXPLORING, AvatarSlot.OUTFIT, "raincoat"),
         item(AchievementGroup.EXPLORING, AvatarSlot.OUTFIT, "explorer"),
         back(AchievementGroup.EXPLORING, "map", "World traveller"),
-        item(AchievementGroup.SECRET, AvatarSlot.PAL, "dragon")
-            .copy(reward = "Tiny dragon and Cabinet of curiosities card back"),
+        back(AchievementGroup.SECRET, "cabinet", "Curator").copy(goal = "Find every curio"),
+        item(AchievementGroup.SECRET, AvatarSlot.PAL, "dragon").copy(
+            goal = "Hatch the mysterious egg",
+            teaser = { if (it.eggFound) "A mysterious egg" to "${DragonEgg.INTRO} Listen to it among your explorer's pals." else null },
+        ),
     )
 }

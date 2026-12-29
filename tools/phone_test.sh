@@ -188,5 +188,29 @@ check "octopus not earned with 14" 'echo "$A" | grep -q "14 of 15"'
 check "great flock earned" 'echo "$A" | grep -q "Unlocked: The great flock card back"'
 check "snake pit earned" 'echo "$A" | grep -q "Unlocked: Snake pit card back"'
 adb shell input keyevent BACK; sleep 2; menu; tap "Card backs"; sleep 5; shot backs1; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs2; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs3
+say "8. The dragon's egg"
+eggcatches() { # the catches to put in: species ids
+  stop; python3 - "$D" "$@" <<'PY'
+import json, sys
+d, ids = sys.argv[1], sys.argv[2:]
+json.dump([dict(id="e%d" % k, speciesId=s, variant=None, time=1790000000000 + k * 1000, photo=d + "/files/catches/a.jpg", thumb=d + "/files/catches/a_t.jpg", points=10, confidence=0.9, cover=False) for k, s in enumerate(ids)], open("egg.json", "w"))
+PY
+  put egg.json files/catches.json; put egg.json files/catches.backup.json; launch; ready; sleep 3; }
+pals() { menu; tap "Your explorer"; sleep 3; tap "Pals"; sleep 2; }
+eggcatches "Dracaena draco" "Antirrhinum majus"; pals; shot egg0
+check "no egg without a secret dragon" '! danger "mysterious egg"'
+eggcatches "secret:eastern_dragon" "Dracaena draco" "Antirrhinum majus"; pals; shot egg1
+check "an egg with two cracks" 'danger "The shell has cracked"'
+check "no dragon yet" '! danger "Tiny dragon"'
+tap "The shell has cracked"; sleep 2; shot riddle; adb shell input swipe 160 480 160 200 500; sleep 1
+check "the riddle opens" 'danger "Find them all, and I will wake"'
+adb shell input keyevent BACK; sleep 1
+check "bearded dragon" 'identify pogona.jpg "Pogona\\|Unidentified reptile\\|Bearded Dragon"'
+adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.6; shot hatch$n; done; sleep 4; shot hatched
+check "the egg hatches" 'danger "Take it with you"'
+tap "Take it with you"; sleep 2; stop; launch; ready; sleep 3; shot dragonhome; pals; shot dragonpal
+adb shell input swipe 160 535 160 465 500; sleep 1
+check "the dragon is a pal and the egg is gone" 'danger "Tiny dragon" && ! danger "mysterious egg"'
 check "no crashes" '! adb logcat -d | grep -q "FATAL EXCEPTION"'
 exit $BAD

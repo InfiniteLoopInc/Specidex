@@ -102,6 +102,7 @@ import com.infiniteloopinc.specidex.CatchStore
 import com.infiniteloopinc.specidex.Classifier
 import com.infiniteloopinc.specidex.Danger
 import com.infiniteloopinc.specidex.Dangers
+import com.infiniteloopinc.specidex.DragonEgg
 import com.infiniteloopinc.specidex.Lookalike
 import com.infiniteloopinc.specidex.Images
 import com.infiniteloopinc.specidex.Identification
@@ -409,7 +410,7 @@ private fun HomeScreen(
                 }
             }
             val stats = remember(store.catches, db) { db?.let { CatchStats(store.catches, it) } }
-            LaunchedEffect(stats) { stats?.let { CardBacks.initSeen(context, it) } }
+            LaunchedEffect(stats) { stats?.let { CardBacks.initSeen(context, it); DragonEgg.init(context, it) } }
             if (store.pending.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -1422,6 +1423,16 @@ private fun CardScreen(
                             Text("${back.name}: choose it in Card backs on the home screen.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                }
+                val stats = remember(c.id) { CatchStats(store.catches, engine.db) }
+                val egg = remember(c.id) { DragonEgg.news(context, stats) }
+                if (egg == DragonEgg.News.HATCHED) {
+                    var hatching by remember(c.id) { mutableStateOf(false) }
+                    LaunchedEffect(c.id) { kotlinx.coroutines.delay(1_800); hatching = true } // the card first
+                    if (hatching) HatchAnimation { hatching = false }
+                } else if (egg != null) {
+                    EggNews(egg, stats.eggCracks)
                     Spacer(Modifier.height(12.dp))
                 }
                 if (!newSpecies) PhotoChoice(c, store)

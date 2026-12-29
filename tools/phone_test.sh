@@ -177,7 +177,7 @@ check "Centurion earned" 'echo "$A" | grep -q "Unlocked: Lab coat and Laurel wre
 check "Full spectrum earned" 'echo "$A" | grep -q "Unlocked: Rainbow chameleon"'
 check "A bit of everything earned" 'echo "$A" | grep -q "Unlocked: Explorer"'
 adb shell input keyevent BACK; sleep 2; menu; tap "Your explorer"; sleep 3; shot explorer1; tap "Outfits"; sleep 2; shot explorer2; tap "Hats"; sleep 2; shot explorer3; tap "Pals"; sleep 2; shot explorer4
-adb shell input keyevent BACK; sleep 2; menu; tap "Achievements"; sleep 3; A=""; for n in 1 2 3 4; do A="$A$(text)"; adb shell input swipe 160 520 160 260 600; sleep 2; done
+adb shell input keyevent BACK; sleep 2; menu; tap "Achievements"; sleep 3; A=""; for n in 1 2 3 4 5 6 7 8; do A="$A$(text)"; adb shell input swipe 160 520 160 260 600; sleep 2; done
 check "great flock earned" 'echo "$A" | grep -q "Unlocked: The great flock card back"'
 check "snake pit earned" 'echo "$A" | grep -q "Unlocked: Snake pit card back"'
 adb shell input keyevent BACK; sleep 2; menu; tap "Card backs"; sleep 5; shot backs1; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs2; adb shell input swipe 160 520 160 220 600; sleep 3; shot backs3

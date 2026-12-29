@@ -32,6 +32,9 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val butterflies = speciesWhere { it.family in BUTTERFLY_FAMILIES }
     val birds = speciesWhere { it.group == "bird" }
     val snakes = speciesWhere { isSnake(it) }
+    val amphibians = speciesWhere { it.group == "amphibian" }
+    val spiders = speciesWhere { it.group == "arachnid" && (it.order == "Araneae" || it.sci.substringBefore(' ') in SPIDER_GENERA) }
+    val seaCreatures = speciesWhere { it.sci in db.seaCreatures }
     val fungi = speciesWhere { it.group == "fungus" }
     val flowers = speciesWhere { Plants.isFlower(it) }
     val trees = speciesWhere { Plants.isTree(it) }
@@ -85,6 +88,11 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
         )
         /** Snakes with a missing or wrong family in the species data. */
         val SNAKE_GENERA = setOf("Micrurus", "Mesotes", "Leptophis", "Elaiophis", "Adelphostigma", "Oligodon", "Lycodon", "Tachymenis")
+        /** Spiders with a missing or wrong order in the species data. */
+        val SPIDER_GENERA = setOf(
+            "Neochelas", "Astia", "Nopalityna", "Famakytta", "Puwere", "Califorenigma", "Leviaraneus", "Songaraneus", "Drapeta",
+            "Khalotyna", "Phenasurya", "Spinaarachne", "Gigathele", "Nativus", "Tenkana", "Triascutum", "Pellenattus",
+        )
         val GROUPS = setOf("mammal", "bird", "reptile", "amphibian", "fish", "insect", "arachnid", "crustacean", "mollusc", "plant", "fungus")
         val BEE_FAMILIES = setOf("Apidae", "Megachilidae", "Halictidae", "Andrenidae", "Colletidae", "Melittidae", "Stenotritidae")
         val BUTTERFLY_FAMILIES = setOf("Papilionidae", "Pieridae", "Nymphalidae", "Lycaenidae", "Riodinidae", "Hesperiidae", "Hedylidae")
@@ -99,6 +107,9 @@ object CardBacks {
         CardBack("coelacanth", "Coelacanth", "Catch a Legendary fish", 1, secret = true) { it.legendaryFish },
         CardBack("flock", "The great flock", "Catch 50 bird species", 50) { it.birds },
         CardBack("snakes", "Snake pit", "Catch 8 snake species", 8) { it.snakes },
+        CardBack("treefrog", "Tree frog", "Catch 8 amphibian species", 8) { it.amphibians },
+        CardBack("orbweb", "Orb weaver", "Catch 10 spider species", 10) { it.spiders },
+        CardBack("octopus", "Octopus", "Catch 15 sea creature species", 15) { it.seaCreatures },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
         CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },

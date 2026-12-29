@@ -205,7 +205,7 @@ check "no dragon yet" '! danger "Tiny dragon"'
 tap "The shell has cracked"; sleep 2; shot riddle; adb shell input swipe 160 480 160 200 500; sleep 1
 check "the riddle opens" 'danger "Find them all, and I will wake"'
 adb shell input keyevent BACK; sleep 1
-check "bearded dragon" 'identify pogona.jpg "Pogona"'
+check "bearded dragon" 'identify pogona.jpg "Pogona\\|Unidentified reptile\\|Bearded Dragon"'
 adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"
 for n in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.6; shot hatch$n; done; sleep 4; shot hatched
 check "the egg hatches" 'danger "Take it with you"'

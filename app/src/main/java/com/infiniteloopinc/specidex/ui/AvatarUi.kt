@@ -598,11 +598,11 @@ fun ExplorerScreen(stats: CatchStats?, onBack: () -> Unit, onSaved: () -> Unit) 
                 SwatchRow("Hair colour", AvatarLook.HAIR_COLORS, look.hairColor) { look = look.copy(hairColor = it) }
                 Text("Hairstyle", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
-            TileGrid(shown, look, bust) { look = it }
             if (tab == AvatarSlot.PAL && stats != null && stats.eggFound && !stats.eggHatched) {
                 EggTile(stats.eggCracks)
                 Spacer(Modifier.height(10.dp))
             }
+            TileGrid(shown, look, bust) { look = it }
             if (shown.size < items.size) {
                 Text(
                     "Earn more items from achievements.",

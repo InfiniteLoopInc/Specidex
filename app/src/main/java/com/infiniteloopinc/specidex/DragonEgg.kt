@@ -25,6 +25,22 @@ object DragonEgg {
     /** Lizards, seadragons, sea slugs... but not insects: dragonflies would make it too easy. */
     fun isKin(sp: Species) = sp.group !in setOf("plant", "fungus", "insect", "secret") && named(sp)
 
+    /** Every species in these is a dragon of some kind, so "some kind of bearded dragon" is enough. */
+    private val KIN_GENERA = setOf(
+        "Pogona", "Draco", "Intellagama", "Physignathus", "Ctenophorus", "Diporiphora", "Tympanocryptis", "Lophosaurus", "Amphibolurus",
+        "Phyllopteryx", "Phycodurus", "Pteraeolidia",
+    )
+
+    /** How many of the three have been caught. */
+    fun cracks(species: List<Species>, catches: List<Catch>): Int {
+        val genera = catches.mapNotNullTo(HashSet()) { c -> c.speciesId.takeIf { it.startsWith("taxon:genus:") }?.split(':')?.get(2) }
+        return listOf(
+            species.any(::isTree),
+            species.any(::isFlower) || genera.any { it in FLOWERS },
+            species.any(::isKin) || genera.any { it in KIN_GENERA },
+        ).count { it }
+    }
+
     /** What the player has seen of it: nothing, an egg with 0 to 2 cracks, or a dragon. */
     enum class News { EGG, CRACK, HATCHED }
 

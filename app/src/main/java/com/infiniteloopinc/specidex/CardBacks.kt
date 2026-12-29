@@ -31,6 +31,7 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     val bees = speciesWhere { it.family in BEE_FAMILIES }
     val butterflies = speciesWhere { it.family in BUTTERFLY_FAMILIES }
     val birds = speciesWhere { it.group == "bird" }
+    val snakes = speciesWhere { isSnake(it) }
     val fungi = speciesWhere { it.group == "fungus" }
     val flowers = speciesWhere { Plants.isFlower(it) }
     val trees = speciesWhere { Plants.isTree(it) }
@@ -76,6 +77,14 @@ class CatchStats(catches: List<Catch>, db: SpeciesDb) {
     private fun hourOf(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.HOUR_OF_DAY)
 
     companion object {
+        fun isSnake(sp: Species) = sp.group == "reptile" && (sp.family in SNAKE_FAMILIES || sp.sci.substringBefore(' ') in SNAKE_GENERA)
+        val SNAKE_FAMILIES = setOf(
+            "Colubridae", "Viperidae", "Elapidae", "Boidae", "Pythonidae", "Psammophiidae", "Typhlopidae", "Pseudoxyrhophiidae", "Homalopsidae",
+            "Pareidae", "Leptotyphlopidae", "Lamprophiidae", "Atractaspididae", "Xenodermidae", "Pseudaspididae", "Tropidophiidae",
+            "Cylindrophiidae", "Acrochordidae", "Prosymnidae", "Anomalepididae", "Uropeltidae", "Xenopeltidae", "Aniliidae", "Loxocemidae",
+        )
+        /** Snakes with a missing or wrong family in the species data. */
+        val SNAKE_GENERA = setOf("Micrurus", "Mesotes", "Leptophis", "Elaiophis", "Adelphostigma", "Oligodon", "Lycodon", "Tachymenis")
         val GROUPS = setOf("mammal", "bird", "reptile", "amphibian", "fish", "insect", "arachnid", "crustacean", "mollusc", "plant", "fungus")
         val BEE_FAMILIES = setOf("Apidae", "Megachilidae", "Halictidae", "Andrenidae", "Colletidae", "Melittidae", "Stenotritidae")
         val BUTTERFLY_FAMILIES = setOf("Papilionidae", "Pieridae", "Nymphalidae", "Lycaenidae", "Riodinidae", "Hesperiidae", "Hedylidae")
@@ -88,7 +97,8 @@ object CardBacks {
         CardBack("goldleaf", "Golden beetle", "Catch a Legendary species", 1, secret = true) { it.legendaries },
         CardBack("snowleopard", "Snow leopard", "Catch a snow leopard", 1, secret = true) { it.snowLeopard },
         CardBack("coelacanth", "Coelacanth", "Catch a Legendary fish", 1, secret = true) { it.legendaryFish },
-        CardBack("feather", "Feather", "Catch 50 bird species", 50) { it.birds },
+        CardBack("flock", "The great flock", "Catch 50 bird species", 50) { it.birds },
+        CardBack("snakes", "Snake pit", "Catch 8 snake species. Snakes in zoos and reptile houses count!", 8) { it.snakes },
         CardBack("honeycomb", "Honeycomb", "Catch 10 bee species", 10) { it.bees },
         CardBack("butterfly", "Butterfly", "Catch 15 butterfly species", 15) { it.butterflies },
         CardBack("mushrooms", "Mushroom ring", "Catch 15 fungi species", 15) { it.fungi },
@@ -101,7 +111,8 @@ object CardBacks {
         CardBack("cabinet", "Cabinet of curiosities", "A secret: you found every curio", Secrets.all.size, ownFrame = true, secret = true) { it.curios },
     )
 
-    fun get(key: String?) = all.firstOrNull { it.key == key } ?: all.first()
+    fun get(key: String?) = all.firstOrNull { it.key == (if (key == "feather") "flock" else key) } // the birds' back used to be a feather
+        ?: all.first()
 
     /** What the Card backs screen lists: every back except secret ones not yet unlocked. */
     fun visible(stats: CatchStats?) = all.filter { !it.secret || stats != null && isUnlocked(it, stats) }

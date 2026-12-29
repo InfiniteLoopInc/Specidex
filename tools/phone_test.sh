@@ -208,7 +208,7 @@ adb shell input keyevent BACK; sleep 1
 check "bearded dragon" 'identify pogona.jpg "Pogona"'
 adb shell input swipe 160 500 160 150 300; sleep 1; tap "Catch it"
 for n in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.6; shot hatch$n; done; sleep 4; shot hatched
-check "the egg hatches" 'danger "the first thing it sees is you"'
+check "the egg hatches" 'danger "Take it with you"'
 tap "Take it with you"; sleep 2; stop; launch; ready; sleep 3; shot dragonhome; pals; shot dragonpal
 check "the dragon is a pal and the egg is gone" 'danger "Tiny dragon" && ! danger "mysterious egg"'
 check "no crashes" '! adb logcat -d | grep -q "FATAL EXCEPTION"'

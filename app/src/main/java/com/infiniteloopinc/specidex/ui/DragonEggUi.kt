@@ -211,10 +211,10 @@ fun HatchAnimation(onDone: () -> Unit) {
     DisposableEffect(Unit) { onDispose { sounds.stop() } }
     val t = time.value
     val after = ((t - BREAK) / (1f - BREAK)).coerceIn(0f, 1f)
-    val text = ((after - 0.45f) / 0.35f).coerceIn(0f, 1f)
+    val buttons = ((after - 0.45f) / 0.35f).coerceIn(0f, 1f)
 
     Dialog(
-        onDismissRequest = { if (text == 1f) onDone() },
+        onDismissRequest = { if (buttons == 1f) onDone() },
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
     ) {
         Column(
@@ -225,19 +225,12 @@ fun HatchAnimation(onDone: () -> Unit) {
             Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { drawHatching(t, after) }
             }
-            Text(
-                "It opens its eyes, and the first thing it sees is you.", modifier = Modifier.alpha(text),
-                fontSize = 20.sp, lineHeight = 28.sp, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
-                color = Color(0xFFF3EEFF), textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(10.dp))
-            Text("New pal: Tiny dragon", modifier = Modifier.alpha(text), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Gold)
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = { AvatarLook.save(context, AvatarLook.load(context).copy(companion = "dragon")); onDone() },
-                enabled = text == 1f, modifier = Modifier.alpha(text).fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                enabled = buttons == 1f, modifier = Modifier.alpha(buttons).fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
             ) { Text("Take it with you", fontSize = 16.sp, fontWeight = FontWeight.Black) }
-            TextButton(onClick = onDone, enabled = text == 1f, modifier = Modifier.alpha(text)) { Text("Later", color = Color(0xFFC9BEE8)) }
+            TextButton(onClick = onDone, enabled = buttons == 1f, modifier = Modifier.alpha(buttons)) { Text("Later", color = Color(0xFFC9BEE8)) }
         }
     }
 }
